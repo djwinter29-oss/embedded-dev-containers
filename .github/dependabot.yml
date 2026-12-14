@@ -11,3 +11,15 @@ updates:
     directory: /images/zephyr-dev
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /images/embedded-c-dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: bundler
+    directory: /images/embedded-c-dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /images/embedded-rust-dev
+    schedule:
+      interval: weekly

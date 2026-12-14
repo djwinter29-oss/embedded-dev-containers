@@ -1,5 +1,5 @@
-name: Publish zephyr-dev
-run-name: Release zephyr-dev (${{ github.event.release.tag_name || inputs.release_tag }})
+name: Publish images
+run-name: Release ${{ github.event.release.tag_name || inputs.release_tag }}
 
 on:
   release:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing release tag, e.g. zephyr-dev/v1.0.0-zephyr4.5.0-sdk1.0.1"
+        description: "Existing IMAGE/vVERSION tag for zephyr-dev, embedded-c-dev or embedded-rust-dev"
         type: string
         required: true
       promote_latest:
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-zephyr-dev
+  group: publish-images
   cancel-in-progress: false
 
 jobs:
@@ -27,14 +27,18 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.release.prerelease && !github.event.release.draft &&
-       startsWith(github.event.release.tag_name, 'zephyr-dev/v'))
+       (startsWith(github.event.release.tag_name, 'zephyr-dev/v') ||
+        startsWith(github.event.release.tag_name, 'embedded-c-dev/v') ||
+        startsWith(github.event.release.tag_name, 'embedded-rust-dev/v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       ref: ${{ steps.verify.outputs.commit }}
       version: ${{ steps.verify.outputs.version }}
+      semver: ${{ steps.verify.outputs.semver }}
       image: ${{ steps.verify.outputs.image }}
       latest: ${{ steps.verify.outputs.latest }}
+      name: ${{ steps.select.outputs.name }}
     steps:
       - name: Select a release tag, never an arbitrary branch
         id: select
@@ -42,11 +46,12 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^zephyr-dev/v[0-9]+\.[0-9]+\.[0-9]+-zephyr[0-9]+\.[0-9]+\.[0-9]+-sdk[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Expected an image-scoped zephyr-dev/vVERSION release tag."
+          if [[ ! "$RELEASE_TAG" =~ ^(zephyr-dev|embedded-c-dev|embedded-rust-dev)/v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$ ]]; then
+            echo "::error::Expected a registered IMAGE/vVERSION release tag."
             exit 1
           fi
           echo "ref=refs/tags/$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "name=${RELEASE_TAG%%/*}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ steps.select.outputs.ref }}
@@ -58,20 +63,20 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PROMOTE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_latest }}
+          IMAGE_NAME: ${{ steps.select.outputs.name }}
         run: |
           set -euo pipefail
           if ! git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"; then
             echo "::error::Release commit must be on the default branch."
             exit 1
           fi
-          version=$(cat images/zephyr-dev/version)
-          if [[ "$RELEASE_TAG" != "zephyr-dev/v$version" ]]; then
-            echo "::error::Release tag does not match images/zephyr-dev/version."
+          version=$(cat "images/$IMAGE_NAME/version")
+          if [[ "$RELEASE_TAG" != "$IMAGE_NAME/v$version" ]]; then
+            echo "::error::Release tag does not match the image version file."
             exit 1
           fi
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/zephyr-dev" >> "$GITHUB_OUTPUT"
+          python3 scripts/ci-images.py metadata "$IMAGE_NAME"
           echo "latest=$PROMOTE_LATEST" >> "$GITHUB_OUTPUT"
 
   publish-platform:
@@ -95,8 +100,9 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.ref }}
           persist-credentials: false
-      - uses: ./.github/actions/build-zephyr
+      - uses: ./.github/actions/build-image
         with:
+          image-name: ${{ needs.prepare.outputs.name }}
           architecture: ${{ matrix.architecture }}
           no-cache: "true"
       - name: Authenticate to GHCR
@@ -109,10 +115,18 @@ jobs:
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          SEMVER: ${{ needs.prepare.outputs.semver }}
           ARCHITECTURE: ${{ matrix.architecture }}
+          IMAGE_NAME: ${{ needs.prepare.outputs.name }}
         run: |
           set -euo pipefail
-          docker tag zephyr-dev:validation "$IMAGE:$VERSION-$ARCHITECTURE"
+          for tag in "$VERSION" "$SEMVER"; do
+            if docker buildx imagetools inspect "$IMAGE:$tag" > /dev/null 2>&1; then
+              echo "::error::$IMAGE:$tag already exists; release tags are immutable. Bump the version."
+              exit 1
+            fi
+          done
+          docker tag "$IMAGE_NAME:validation" "$IMAGE:$VERSION-$ARCHITECTURE"
           docker push "$IMAGE:$VERSION-$ARCHITECTURE"
 
   publish-manifest:
@@ -134,10 +148,11 @@ jobs:
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          SEMVER: ${{ needs.prepare.outputs.semver }}
           PROMOTE_LATEST: ${{ needs.prepare.outputs.latest }}
         run: |
           set -euo pipefail
-          docker buildx imagetools create --tag "$IMAGE:$VERSION" \
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:$SEMVER" \
             "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
           if [[ "$PROMOTE_LATEST" == true ]]; then
             docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"

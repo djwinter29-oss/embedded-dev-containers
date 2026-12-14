@@ -2,3 +2,7 @@
 !images/
 !images/zephyr-dev/
 !images/zephyr-dev/**
+!images/embedded-c-dev/
+!images/embedded-c-dev/**
+!images/embedded-rust-dev/
+!images/embedded-rust-dev/**

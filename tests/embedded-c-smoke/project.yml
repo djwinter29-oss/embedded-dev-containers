@@ -1,0 +1,26 @@
+---
+:project:
+  :which_ceedling: gem
+  :ceedling_version: 1.2.3
+  :use_mocks: true
+  :use_test_preprocessor: :none
+  :build_root: build
+  :test_file_prefix: test_
+  :default_tasks:
+    - test:all
+  :test_threads: 2
+  :compile_threads: 2
+:paths:
+  :test:
+    - test/**
+  :source:
+    - src/**
+  :include:
+    - src/**
+:cmock:
+  :mock_prefix: mock_
+  :when_no_prototypes: :error
+  :enforce_strict_ordering: true
+:plugins:
+  :enabled:
+    - report_tests_pretty_stdout

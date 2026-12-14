@@ -8,6 +8,14 @@ deduplicate a short package list.
 
 ```text
 images/
+  embedded-c-dev/
+    Dockerfile
+    version
+    Gemfile
+    Gemfile.lock
+  embedded-rust-dev/
+    Dockerfile
+    version
   zephyr-dev/
     Dockerfile
     version
@@ -15,19 +23,25 @@ images/
     requirements.lock
     sdk-sha256.sum
 scripts/
+  ci-images.py
+  validate-embedded-c.sh
+  validate-embedded-rust.sh
   validate-zephyr.sh
 tests/
+  embedded-c-smoke/
+  embedded-rust-smoke/
+  test_ci_images.py
   zephyr-smoke/
 .github/
-  actions/build-zephyr/
+  actions/build-image/
   workflows/validate.yml
   workflows/publish.yml
   dependabot.yml
 ```
 
-`embedded-c`, `rust-embedded` and `esp-idf` are roadmap entries, not placeholder
-images. `embedded-base` is an optional roadmap entry, not a required parent
-image. Create their directories only when there is a useful implementation;
+`embedded-c-dev`, `embedded-rust-dev` and `zephyr-dev` are implemented independently.
+`esp-idf` remains a roadmap entry. `embedded-base` is an optional roadmap entry,
+not a required parent image. Create roadmap directories only for useful implementations;
 introduce a shared base only when actual image overlap justifies its maintenance
 and release coupling.
 
@@ -35,8 +49,8 @@ and release coupling.
 
 1. Make a focused change and update relevant usage/version documentation.
 2. Run the README's static checks, local build and container validation.
-3. If toolchain versions change, update the Dockerfile, version suffix, SDK
-   checksums, Python lock input, version assertions and documentation together.
+3. If toolchain versions change, update the Dockerfile, version suffix, applicable
+   dependency locks/checksums, version assertions and documentation together.
 4. Open a pull request. CI validates AMD64 and ARM64 independently.
 5. Never include credentials, private package indexes or proprietary SDKs.
 
@@ -49,8 +63,8 @@ layers so each release's metadata does not invalidate toolchain caches.
 
 ## Dependency updates
 
-Dependabot proposes weekly GitHub Actions commit and Ubuntu base digest updates.
-Review Ubuntu upgrades rather than automatically changing the OS series.
+Dependabot proposes weekly GitHub Actions, Docker base and Ruby dependency updates.
+Review OS/Rust version upgrades rather than automatically changing release series.
 Zephyr, SDK, Python dependencies and standalone lint tool pins require a reviewed
 maintainer update. Check upstream security advisories at least monthly and before
 releasing; the scheduled clean build is a compatibility check, not a CVE scanner.
@@ -85,7 +99,8 @@ shipping every SDK architecture by default.
 
 For an update:
 
-1. Verify the supported Zephyr/SDK pairing against version-specific official docs.
+1. Verify supported compiler/framework pairings against version-specific official
+   docs, including Zephyr/SDK compatibility for that image.
 2. Pin the source commit, release archives/checksums and significant Python tools.
 3. Regenerate and review the lock, including licences and new transitive packages.
 4. Build with `--no-cache --pull`, then run all validation on both architectures.
@@ -99,6 +114,17 @@ OS packages are intentionally not frozen to obsolete security patches. Published
 image digests, package inventories and the manifest commit identify each actual
 environment.
 
+For C/C++, update the exact Ceedling version in `Gemfile` and the Dockerfile
+together, then run `bundle _2.6.9_ lock --gemfile images/embedded-c-dev/Gemfile
+--update --add-checksums` using a compatible Ruby installation. Keep the lock's
+Linux platforms and increment the image version. Unity and CMock come from that
+Ceedling distribution; do not install unrelated copies.
+
+For Rust, update the official base tag **and** digest, `RUST_VERSION`, version
+suffix and documentation together. Run the host tests and every installed
+bare-metal target build. The smoke crate has a committed Cargo lock and no
+external crates; adding dependencies requires reviewing and updating that lock.
+
 ## Releases
 
 1. Merge the reviewed change and version bump to the default branch. Confirm
@@ -108,13 +134,14 @@ environment.
 3. Create and push a matching image-scoped tag:
 
    ```sh
-   VERSION=$(cat images/zephyr-dev/version)
-   git tag -a "zephyr-dev/v$VERSION" -m "Release zephyr-dev $VERSION"
-   git push origin "zephyr-dev/v$VERSION"
+   IMAGE=embedded-c-dev # or embedded-rust-dev / zephyr-dev
+   VERSION=$(cat "images/$IMAGE/version")
+   git tag -a "$IMAGE/v$VERSION" -m "Release $IMAGE $VERSION"
+   git push origin "$IMAGE/v$VERSION"
    ```
 
 4. Either publish a stable GitHub Release for that tag (versioned image only),
-   **or** dispatch **Publish zephyr-dev** for that tag. Select `promote_latest`
+   **or** dispatch **Publish images** for that tag. Select `promote_latest`
    only when this is the intended default environment. Avoid launching both
    paths for the same version.
 5. Approve the environment deployments. The workflow freshly builds and
@@ -123,8 +150,12 @@ environment.
 6. Check the GHCR visibility, image metadata and platform manifest. Record the
    resulting digest and relevant dependency/security changes in release notes.
 
-Do not move release tags. Failed partial publications may leave architecture
-tags; they do not represent a complete release. Prefer a new patch version after
+Do not move release tags. Release publishing also pushes the immutable `SEMVER`
+alias (for example `1.0.0`) and refuses to overwrite an existing version tag.
+Pushes to `main` publish `dev`/`dev-<sha>` tags through **Publish dev images**
+(environment `ghcr-dev`); these are never releases. Failed partial publications
+may leave architecture tags; they do not represent a complete release. Prefer a
+new patch version after
 a dependency or security refresh. `latest` is intentionally opt-in and should
 never be used to recover reproducibility.
 
@@ -133,15 +164,17 @@ never be used to recover reproducibility.
 - Add `images/<name>/Dockerfile`, a version file and any image-specific lock files.
 - Add a small runtime validation script and representative tests.
 - Add its files to `.dockerignore`.
-- Add a path-filtered validation job/workflow and image-specific release trigger.
-  Reuse established Buildx/cache, least-privilege and tested-artifact publishing
-  patterns, not Zephyr-specific dependencies.
-- Add a small composite action only if build/validation genuinely need reuse.
+- Register its version suffix in `scripts/ci-images.py` and its name in the
+  publish workflow's pre-checkout release allowlist. Name its fixtures
+  `tests/<image-without-dev>-smoke` and validator
+  `scripts/validate-<image-without-dev>.sh`; the shared action resolves these names.
+- Extend the path-selection tests if new shared inputs are added. Reuse
+  `build-image` for Buildx/cache and runtime checks rather than copying workflows.
 - Use `ghcr.io/${repository_owner_lowercase}/<name>` and `<name>/v<VERSION>`
   release tags. Only matching releases may publish that image.
 - Add appropriate dependency update configuration and document supported hosts,
   exact significant versions, usage, test coverage and redistribution terms.
 - Mark the image implemented in the README only after end-to-end validation.
 
-Do not install Ceedling in `zephyr-dev`. The planned `embedded-c` image owns
+Do not install Ceedling in `zephyr-dev`. The `embedded-c-dev` image owns
 Ceedling, Unity and CMock; Zephyr testing uses its own Ztest/FFF/Twister stack.

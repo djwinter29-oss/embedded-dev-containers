@@ -15,16 +15,16 @@ in a public issue. Non-sensitive dependency update requests can be public.
 
 ## Update policy
 
-The intended security maintenance target is the newest stable environment
+The intended security maintenance target is each image's newest stable environment
 version. Historical version tags/digests are for reproducibility, not a promise
 of backported fixes. This community-maintained project provides no response-time
 or patch-time SLA.
 
 - Dependabot proposes weekly action/base-image updates.
 - Weekly clean CI builds detect dependency breakage without publishing.
-- Maintainers review Zephyr, SDK, Ubuntu and Python advisories at least monthly
-  and before releases, scan candidate images, and issue versioned patch releases
-  for required fixes.
+- Maintainers review Zephyr, SDK, Rust, Ceedling/Ruby, Ubuntu/Debian and Python
+  advisories at least monthly and before releases, scan candidate images, and
+  issue versioned patch releases for required fixes.
 - No scheduled job silently changes `latest`; maintainers explicitly promote a
   reviewed, validated release.
 - Use protected branches/tags, `ghcr-release` environment reviewers, and minimal

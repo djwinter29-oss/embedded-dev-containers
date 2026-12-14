@@ -3,22 +3,24 @@ name: Validate images
 on:
   pull_request:
     paths:
-      - images/zephyr-dev/**
-      - tests/zephyr-smoke/**
-      - scripts/validate-zephyr.sh
-      - .github/actions/build-zephyr/**
+      - images/**
+      - tests/**
+      - scripts/**
+      - .github/actions/**
       - .github/workflows/validate.yml
       - .github/workflows/publish.yml
+      - .github/workflows/publish-dev.yml
       - .dockerignore
   push:
     branches: [main]
     paths:
-      - images/zephyr-dev/**
-      - tests/zephyr-smoke/**
-      - scripts/validate-zephyr.sh
-      - .github/actions/build-zephyr/**
+      - images/**
+      - tests/**
+      - scripts/**
+      - .github/actions/**
       - .github/workflows/validate.yml
       - .github/workflows/publish.yml
+      - .github/workflows/publish-dev.yml
       - .dockerignore
   workflow_dispatch:
   schedule:
@@ -32,6 +34,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      has_changes: ${{ steps.select.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        run: python3 scripts/ci-images.py matrix
+
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -54,27 +70,25 @@ jobs:
           echo "$RUNNER_TEMP/validators" >> "$GITHUB_PATH"
       - name: Check Dockerfiles, workflows and shell scripts
         run: |
-          hadolint images/zephyr-dev/Dockerfile
+          hadolint images/*/Dockerfile
           actionlint
-          bash -n scripts/validate-zephyr.sh
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -m unittest discover -s tests -p 'test_ci_images.py' -v
 
-  zephyr-dev:
-    needs: lint
+  images:
+    needs: [lint, changes]
+    if: needs.changes.outputs.has_changes == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            architecture: amd64
-          - runner: ubuntu-24.04-arm
-            architecture: arm64
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build-zephyr
+      - uses: ./.github/actions/build-image
         with:
+          image-name: ${{ matrix.image }}
           architecture: ${{ matrix.architecture }}
           no-cache: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
