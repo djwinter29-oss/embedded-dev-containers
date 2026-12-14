@@ -1,0 +1,110 @@
+name: Publish dev images
+
+# Moving `dev` and immutable `dev-<sha>` tags for pre-release testing from main.
+# Never touches `latest` or release tags.
+on:
+  push:
+    branches: [main]
+    paths:
+      - images/**
+      - tests/**
+      - scripts/**
+      - .github/actions/**
+      - .github/workflows/publish-dev.yml
+      - .dockerignore
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-dev
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      images: ${{ steps.select.outputs.images }}
+      has_changes: ${{ steps.select.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        run: python3 scripts/ci-images.py matrix
+
+  publish-platform:
+    needs: changes
+    if: needs.changes.outputs.has_changes == 'true'
+    environment: ghcr-dev
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-image
+        id: build
+        with:
+          image-name: ${{ matrix.image }}
+          architecture: ${{ matrix.architecture }}
+      - name: Authenticate to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the exact image that passed validation
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          IMAGE_NAME: ${{ matrix.image }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          dev_tag="dev-$(git rev-parse --short=12 HEAD)"
+          docker tag "$IMAGE_NAME:validation" "$IMAGE:$dev_tag-$ARCHITECTURE"
+          docker push "$IMAGE:$dev_tag-$ARCHITECTURE"
+
+  publish-manifest:
+    needs: [changes, publish-platform]
+    if: needs.changes.outputs.has_changes == 'true'
+    environment: ghcr-dev
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish dev-<sha> and move dev
+        env:
+          IMAGE_NAME: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$IMAGE_NAME"
+          dev_tag="dev-$(git rev-parse --short=12 HEAD)"
+          docker buildx imagetools create --tag "$image:$dev_tag" --tag "$image:dev" \
+            "$image:$dev_tag-amd64" "$image:$dev_tag-arm64"
+          docker buildx imagetools inspect "$image:$dev_tag"

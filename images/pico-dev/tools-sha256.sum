@@ -1,0 +1,6 @@
+95c011cee430e64dd6087c75c800f04b9c49832cc1000127a92a97f9c8d83af4  arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-eabi.tar.xz
+c8824bffd057afce2259f7618254e840715f33523a3d4e4294f471208f976764  arm-gnu-toolchain-13.3.rel1-aarch64-arm-none-eabi.tar.xz
+878a1a1e7d8336b8be60300c7218f366d9790c0d3a211b181d6d172e80b1248e  picotool-2.3.1-x86_64-lin.tar.gz
+8cce5579c92e77c0439f34d4f49d37b1dc7d1e7c455233398f2e7b49599f67aa  picotool-2.3.1-aarch64-lin.tar.gz
+7b2ad4bb310356c7e50c17d0a813f7f803765ea4a0610a2191909767835f3b0d  openocd-0.12.0+dev-x86_64-lin.tar.gz
+7b2d56d74ca27485bfc5a72fd59ac6684877a41e09abddcc18475cc9291adff5  openocd-0.12.0+dev-aarch64-lin.tar.gz

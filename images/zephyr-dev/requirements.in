@@ -1,0 +1,11 @@
+--index-url https://pypi.org/simple
+
+# Resolve with Python 3.12; see CONTRIBUTING.md.
+-r https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/requirements-base.txt
+-r https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/requirements-build-test.txt
+-r https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/41d10b59730406bbab4ca9f1fbbe9e96aafb4966/scripts/requirements-run-test.txt
+
+west==1.5.0
+esptool==5.7.0
+cmake==3.31.10
+ninja==1.13.2

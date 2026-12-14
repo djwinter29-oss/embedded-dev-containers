@@ -1,0 +1,94 @@
+name: Validate images
+
+on:
+  pull_request:
+    paths:
+      - images/**
+      - tests/**
+      - scripts/**
+      - .github/actions/**
+      - .github/workflows/validate.yml
+      - .github/workflows/publish.yml
+      - .github/workflows/publish-dev.yml
+      - .dockerignore
+  push:
+    branches: [main]
+    paths:
+      - images/**
+      - tests/**
+      - scripts/**
+      - .github/actions/**
+      - .github/workflows/validate.yml
+      - .github/workflows/publish.yml
+      - .github/workflows/publish-dev.yml
+      - .dockerignore
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      has_changes: ${{ steps.select.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        run: python3 scripts/ci-images.py matrix
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned static validators
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/validators"
+          cd "$RUNNER_TEMP/validators"
+          curl -fsSL --retry 3 https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64 -o hadolint
+          echo 'a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244  hadolint' | sha256sum --check --strict -
+          chmod +x hadolint
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o actionlint.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' | sha256sum --check --strict -
+          tar -xzf actionlint.tar.gz actionlint
+          echo "$RUNNER_TEMP/validators" >> "$GITHUB_PATH"
+      - name: Check Dockerfiles, workflows and shell scripts
+        run: |
+          hadolint images/*/Dockerfile
+          actionlint
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -m unittest discover -s tests -p 'test_ci_images.py' -v
+
+  images:
+    needs: [lint, changes]
+    if: needs.changes.outputs.has_changes == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-image
+        with:
+          image-name: ${{ matrix.image }}
+          architecture: ${{ matrix.architecture }}
+          no-cache: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
