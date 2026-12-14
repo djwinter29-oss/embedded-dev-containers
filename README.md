@@ -103,7 +103,7 @@ Independently built and versioned environments:
 | `pico-dev` | `1.0.0-sdk2.3.0-arm13.3.rel1` | [Pico SDK, Rust, picotool, OpenOCD and pytest](images/pico-dev/README.md) |
 | `stm32-dev` | `1.0.0-arm13.3.rel1-rust1.100.1` | [Arm GNU, ST-LINK, OpenOCD, Rust and pytest](images/stm32-dev/README.md) |
 | `esp-idf-dev` | `1.0.0-idf5.5.6-rust1.100.1` | [ESP-IDF, Rust (Xtensa/RISC-V) and pytest](images/esp-idf-dev/README.md) |
-| `embedded-c-dev` | `1.0.0-gcc13-ceedling1.2.3` | [C/C++ build, Ceedling and Unity/CMock usage](images/embedded-c-dev/README.md) |
+| `embedded-c-dev` | `1.0.0-gcc15-ceedling1.2.3` | [C/C++ build, Ceedling and Unity/CMock usage](images/embedded-c-dev/README.md) |
 | `embedded-rust-dev` | `1.0.0-rust1.100.1` | [Rust host tests and bare-metal targets](images/embedded-rust-dev/README.md) |
 
 Both use non-root development users and support bind-mounted projects. C/C++
@@ -335,7 +335,7 @@ series aliases are intentionally not provided.
 - A published stable GitHub Release tagged
   `zephyr-dev/v1.1.0-zephyr4.5.0-sdk1.0.1` builds, tests and publishes the version.
   The equivalent C and Rust release tags are
-  `embedded-c-dev/v1.0.0-gcc13-ceedling1.2.3` and
+  `embedded-c-dev/v1.0.0-gcc15-ceedling1.2.3` and
   `embedded-rust-dev/v1.0.0-rust1.100.1`. Only the named image is published.
   Drafts, prereleases and unregistered image names do not publish automatically.
 - Alternatively, manually run **Publish images** with an existing matching

@@ -16,8 +16,8 @@ Image platforms: `linux/amd64` and `linux/arm64`, with native CI jobs for each.
 | Host GCC/G++ | 13 series, checked at build time |
 | GNU Arm, CMake, Ninja, cppcheck, GDB | Ubuntu packages; security updates follow Ubuntu |
 
-The validated ARM64 build has host GCC 13.3.0, GNU Arm GCC 13.2.1, Ruby 3.2.3,
-CMake 3.28.3 and Ninja 1.11.1. OS security updates can change these package versions.
+The validated ARM64 build has host GCC 15.2.0, GNU Arm GCC 14.2.1, Ruby 3.3.8,
+CMake 4.2.3 and Ninja 1.13.2. OS security updates can change these package versions.
 
 [Gemfile.lock](Gemfile.lock) freezes transitive Ruby versions and gem checksums.
 Installed Ruby and OS inventories are in `/opt/ruby-packages.txt` and
@@ -44,7 +44,7 @@ Or, after the first release:
 
 ```sh
 OWNER=djwinter29-oss
-docker pull "ghcr.io/$OWNER/embedded-c-dev:1.0.0-gcc13-ceedling1.2.3"
+docker pull "ghcr.io/$OWNER/embedded-c-dev:1.0.0-gcc15-ceedling1.2.3"
 ```
 
 From a project directory:
@@ -92,7 +92,7 @@ expectations, runs a C++17 executable, and compiles freestanding C for Cortex-M3
 It copies fixtures into a temporary writable directory rather than modifying the
 source mount.
 
-Release tag: `embedded-c-dev/v1.0.0-gcc13-ceedling1.2.3`. Use the shared **Publish
+Release tag: `embedded-c-dev/v1.0.0-gcc15-ceedling1.2.3`. Use the shared **Publish
 images** workflow; only manual promotion updates this package's `latest`.
 See [contributing](../../CONTRIBUTING.md) and
 [third-party notices](../../THIRD_PARTY_NOTICES.md) before publishing.
