@@ -12,6 +12,9 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 SUFFIXES = {
     "zephyr-dev": "-zephyr{ZEPHYR_VERSION}-sdk{ZEPHYR_SDK_VERSION}",
+    "pico-dev": "-sdk{PICO_SDK_VERSION}-arm{ARM_GNU_VERSION}",
+    "stm32-dev": "-arm{ARM_GNU_VERSION}-rust{RUST_VERSION}",
+    "esp-idf-dev": "-idf{IDF_VERSION}-rust{RUST_VERSION}",
     "embedded-c-dev": "-gcc{GCC_MAJOR}-ceedling{CEEDLING_VERSION}",
     "embedded-rust-dev": "-rust{RUST_VERSION}",
 }

@@ -23,3 +23,19 @@ updates:
     directory: /images/embedded-rust-dev
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /images/pico-dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: bundler
+    directory: /images/pico-dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /images/stm32-dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: bundler
+    directory: /images/stm32-dev
+    schedule:
+      interval: weekly

@@ -16,9 +16,12 @@ cmake --version
 ninja --version
 python --version
 test "$(cat "$ZEPHYR_SDK_INSTALL_DIR/sdk_version")" = "1.0.1"
-for toolchain in arm-zephyr-eabi riscv64-zephyr-elf x86_64-zephyr-elf; do
+for toolchain in arm-zephyr-eabi riscv64-zephyr-elf x86_64-zephyr-elf \
+    xtensa-espressif_esp32_zephyr-elf xtensa-espressif_esp32s2_zephyr-elf \
+    xtensa-espressif_esp32s3_zephyr-elf; do
     "$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc" --version
 done
+esptool version
 python -m pip check
 
 jobs=${VALIDATION_JOBS:-2}
@@ -37,6 +40,14 @@ grep -F "Hello World!" "$output_dir/hello-native.log"
 for board in qemu_cortex_m3 qemu_riscv32; do
     west build -p always -b "$board" "$ZEPHYR_BASE/samples/hello_world" \
         -d "$output_dir/hello-$board"
+done
+
+# Espressif targets build against the bundled hal_espressif module (Xtensa and RISC-V).
+for board in esp32_devkitc/esp32/procpu esp32s2_devkitc/esp32s2 \
+    esp32s3_devkitc/esp32s3/procpu esp32c3_devkitm; do
+    west build -p always -b "$board" "$ZEPHYR_BASE/samples/hello_world" \
+        -d "$output_dir/hello-${board//\//_}"
+    test -s "$output_dir/hello-${board//\//_}/zephyr/zephyr.bin"
 done
 
 python "$ZEPHYR_BASE/scripts/twister" \

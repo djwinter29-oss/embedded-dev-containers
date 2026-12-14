@@ -4,5 +4,11 @@
 !images/zephyr-dev/**
 !images/embedded-c-dev/
 !images/embedded-c-dev/**
+!images/pico-dev/
+!images/pico-dev/**
+!images/esp-idf-dev/
+!images/esp-idf-dev/**
+!images/stm32-dev/
+!images/stm32-dev/**
 !images/embedded-rust-dev/
 !images/embedded-rust-dev/**

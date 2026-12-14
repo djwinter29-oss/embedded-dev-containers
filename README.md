@@ -10,34 +10,19 @@ no shared base image to couple otherwise independent toolchains.
 
 | Image | Status | Purpose |
 | --- | --- | --- |
-| `ghcr.io/OWNER/embedded-base` | Optional, planned; not available | Shared development utilities, only if multiple images justify a common base |
-| `ghcr.io/OWNER/embedded-c-dev` | Implemented; release required | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools |
 | `ghcr.io/OWNER/zephyr-dev` | Implemented; published only after a maintainer release | Zephyr builds, Ztest, FFF and Twister |
+| `ghcr.io/OWNER/pico-dev` | Implemented; release required | Raspberry Pi Pico (RP2040/RP2350): Pico SDK, Arm GNU, picotool, OpenOCD, Rust, Ceedling and pytest |
+| `ghcr.io/OWNER/stm32-dev` | Implemented; release required | STM32: Arm GNU, OpenOCD, ST-LINK tools, gdb-multiarch, Rust, Ceedling and pytest |
+| `ghcr.io/OWNER/embedded-c-dev` | Implemented (generic fallback); release required | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools |
 | `ghcr.io/OWNER/embedded-rust-dev` | Implemented; release required | Embedded Rust, native tests and Cortex-M/RISC-V cross-compilation |
 | `ghcr.io/OWNER/esp-idf` | Planned, not available | Espressif ESP-IDF development, builds and testing |
 
-The implemented images use upstream Linux bases directly. The optional `embedded-base`
-is not an existing dependency or a commitment to a layered image hierarchy.
-Introduce it only after multiple implemented images demonstrate enough shared
-maintenance to justify coupled base-image releases.
+The implemented images use upstream Linux bases directly; there is no shared base
+image or layered image hierarchy.
 
 `OWNER` is the lowercase GitHub repository owner. Publishing derives it from
 GitHub automatically, including in forks. **No images are published merely by
 adding these files.** Until the first release, use the local build below.
-
-### C/C++ and Rust environments
-
-Independently built and versioned environments:
-
-| Environment | Initial version | Guide |
-| --- | --- | --- |
-| `embedded-c-dev` | `1.0.0-gcc13-ceedling1.2.3` | [C/C++ build, Ceedling and Unity/CMock usage](images/embedded-c-dev/README.md) |
-| `embedded-rust-dev` | `1.0.0-rust1.100.1` | [Rust host tests and bare-metal targets](images/embedded-rust-dev/README.md) |
-
-Both use non-root development users and support bind-mounted projects. C/C++
-includes native GCC/G++, CMake, Ninja, cppcheck, GDB and a GNU Arm compiler.
-Rust includes Cargo, Clippy, rustfmt, LLVM tools, and four installed Cortex-M
-and RISC-V targets. Neither depends on the Zephyr image.
 
 ## Zephyr environment
 
@@ -46,7 +31,9 @@ and RISC-V targets. Neither depends on the Zephyr image.
 | OS | Ubuntu 24.04 LTS, multi-platform base digest pinned in the Dockerfile |
 | Zephyr | 4.5.0, commit `41d10b59730406bbab4ca9f1fbbe9e96aafb4966` |
 | Zephyr SDK | 1.0.1, checksum-verified upstream distributions |
-| SDK GNU compiler | GCC 14.3.0 (Arm, RISC-V and x86 toolchains) |
+| SDK GNU compiler | GCC 14.3.0 (Arm, RISC-V, x86 and Espressif Xtensa ESP32/S2/S3 toolchains) |
+| esptool | 5.7.0 (hash-locked; used by `west flash` for ESP32 boards) |
+| hal_espressif | Zephyr 4.5.0 manifest revision `cc81db00233af6020f2fea9fbb0d0098fb3d0d86` (no binary blobs) |
 | west | 1.5.0 |
 | CMake | 3.31.10 |
 | Ninja | 1.13.2 |
@@ -67,7 +54,7 @@ Cross-running an AMD64 container on ARM64 is not the supported test path.
 
 Included:
 
-- SDK Arm, RISC-V and x86 cross-compilers, SDK QEMU and OpenOCD host tools.
+- SDK Arm, RISC-V, x86 and Espressif Xtensa cross-compilers, SDK QEMU and OpenOCD host tools.
 - Git, host C/C++ compilers, Python virtual environment, CMake, Ninja,
   devicetree tools and Zephyr's base/build-test/run-test Python dependencies.
 - A source workspace at `/opt/zephyrproject`, with Zephyr, CMSIS/CMSIS 6,
@@ -78,10 +65,49 @@ Included:
 - Non-root `developer` user (UID/GID `1000:1000`), no sudo, working directory
   `/workspaces`. The Python environment is on `PATH` in both shells and CI.
 
-Not included: every vendor HAL/module, every SDK architecture, proprietary probe
+Not included: every vendor HAL/module, every SDK architecture (for example other
+Xtensa DSP cores), Espressif's Wi-Fi/Bluetooth binary blobs, proprietary probe
 tools, physical boards or a USB/udev service. Some applications require additional
 manifest modules or host utilities. The initially selected toolchains cover many
 boards, not every board in Zephyr. See [extending the image](#additional-modules).
+
+### ESP32 family
+
+Included: Xtensa toolchains for ESP32, ESP32-S2 and ESP32-S3, the RISC-V toolchain
+used by ESP32-C3/C6/H2, the `hal_espressif` module and `esptool`. Validated by
+building Hello World for `esp32_devkitc/esp32/procpu`, `esp32s2_devkitc/esp32s2`,
+`esp32s3_devkitc/esp32s3/procpu` and `esp32c3_devkitm`. Flashing and running on
+hardware has not been validated. Wi-Fi and Bluetooth need Espressif's proprietary
+binary blobs, which are not bundled; fetch them in your own workspace with
+`west blobs fetch hal_espressif` after reviewing their licence.
+
+```sh
+west build -p always -b esp32s3_devkitc/esp32s3/procpu \
+  "$ZEPHYR_BASE/samples/hello_world" -d build/hello-esp32s3
+# Flash from Linux by passing the serial device into the container, for example:
+#   docker run --rm -it --device /dev/ttyUSB0 ... zephyr-dev
+west flash -d build/hello-esp32s3 --esp-device /dev/ttyUSB0
+```
+
+The container user must be allowed to open the device (for example `--group-add`
+with the host's `dialout` GID). USB passthrough is not supported on Docker Desktop
+for macOS/Windows without extra tooling.
+
+## C/C++ and Rust environments
+
+Independently built and versioned environments:
+
+| Environment | Initial version | Guide |
+| --- | --- | --- |
+| `pico-dev` | `1.0.0-sdk2.3.0-arm13.3.rel1` | [Pico SDK, Rust, picotool, OpenOCD and pytest](images/pico-dev/README.md) |
+| `stm32-dev` | `1.0.0-arm13.3.rel1-rust1.100.1` | [Arm GNU, ST-LINK, OpenOCD, Rust and pytest](images/stm32-dev/README.md) |
+| `embedded-c-dev` | `1.0.0-gcc13-ceedling1.2.3` | [C/C++ build, Ceedling and Unity/CMock usage](images/embedded-c-dev/README.md) |
+| `embedded-rust-dev` | `1.0.0-rust1.100.1` | [Rust host tests and bare-metal targets](images/embedded-rust-dev/README.md) |
+
+Both use non-root development users and support bind-mounted projects. C/C++
+includes native GCC/G++, CMake, Ninja, cppcheck, GDB and a GNU Arm compiler.
+Rust includes Cargo, Clippy, rustfmt, LLVM tools, and four installed Cortex-M
+and RISC-V targets. Neither depends on the Zephyr image.
 
 ## Pull or build
 
@@ -95,7 +121,7 @@ After a release has been published:
 ```sh
 # Set this to the lowercase owner of your GitHub repository.
 OWNER=djwinter29-oss
-VERSION=1.0.0-zephyr4.5.0-sdk1.0.1
+VERSION=1.1.0-zephyr4.5.0-sdk1.0.1
 IMAGE="ghcr.io/$OWNER/zephyr-dev:$VERSION"
 docker pull "$IMAGE"
 ```
@@ -248,7 +274,7 @@ jobs:
           persist-credentials: false
       - name: Build with the development image
         env:
-          IMAGE: ghcr.io/OWNER/zephyr-dev:1.0.0-zephyr4.5.0-sdk1.0.1
+          IMAGE: ghcr.io/OWNER/zephyr-dev:1.1.0-zephyr4.5.0-sdk1.0.1
         run: |
           docker run --rm --init \
             --user "$(id -u):$(id -g)" \
@@ -267,7 +293,7 @@ and filesystem assumptions of Actions job-level containers.
 Each image is independently versioned. The initial Zephyr tag is:
 
 ```text
-1.0.0-zephyr4.5.0-sdk1.0.1
+1.1.0-zephyr4.5.0-sdk1.0.1
 |     |           |
 |     Zephyr      SDK version
 environment SemVer
@@ -288,14 +314,14 @@ overwrite an existing version tag.
 
 | Event | Tags | Mutable |
 |---|---|---|
-| Release `zephyr-dev/v1.0.0-zephyr4.5.0-sdk1.0.1` | `1.0.0-zephyr4.5.0-sdk1.0.1` and `1.0.0` | No |
+| Release `zephyr-dev/v1.1.0-zephyr4.5.0-sdk1.0.1` | `1.1.0-zephyr4.5.0-sdk1.0.1` and `1.1.0` | No |
 | Manual publish with **promote_latest** | `latest` | Yes, deliberately |
 | Push to `main` changing an image | `dev-<12-char-sha>` and `dev` | `dev` moves |
 | Pull request | nothing published | n/a |
 
 Guidance: pin the full release tag or `@sha256:` digest in CI and production,
 use `latest` or a release tag for daily work, and use `dev` only to try unreleased
-`main` builds. `dev` images are never releases and never move `latest`. The `1.0.0`
+`main` builds. `dev` images are never releases and never move `latest`. The `1.1.0`
 alias is unique because the environment SemVer is never reused. Moving `1.0`/`1`
 series aliases are intentionally not provided.
 
@@ -305,7 +331,7 @@ series aliases are intentionally not provided.
 - A weekly clean validation rebuild detects upstream/package breakage without
   moving published tags. It is not an automatic security release.
 - A published stable GitHub Release tagged
-  `zephyr-dev/v1.0.0-zephyr4.5.0-sdk1.0.1` builds, tests and publishes the version.
+  `zephyr-dev/v1.1.0-zephyr4.5.0-sdk1.0.1` builds, tests and publishes the version.
   The equivalent C and Rust release tags are
   `embedded-c-dev/v1.0.0-gcc13-ceedling1.2.3` and
   `embedded-rust-dev/v1.0.0-rust1.100.1`. Only the named image is published.
@@ -358,6 +384,14 @@ docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
   embedded-rust-dev:local bash /repo/scripts/validate-embedded-rust.sh
 
+docker run --rm --init \
+  --mount "type=bind,source=$PWD,target=/repo,readonly" \
+  pico-dev:local bash /repo/scripts/validate-pico.sh
+
+docker run --rm --init \
+  --mount "type=bind,source=$PWD,target=/repo,readonly" \
+  stm32-dev:local bash /repo/scripts/validate-stm32.sh
+
 # Optional persistent reports (directory must be writable by container UID 1000).
 mkdir -p build/validation
 docker run --rm --init \
@@ -367,7 +401,7 @@ docker run --rm --init \
 ```
 
 The Zephyr script verifies non-root operation, versions/toolchain availability, Python
-dependency consistency, native Hello World execution, Arm and RISC-V builds,
+dependency consistency, native Hello World execution, Arm, RISC-V and ESP32/S2/S3/C3 builds,
 and two Ztest/FFF test cases actually executed on **both** native_sim and QEMU.
 It rejects skipped-only Twister runs. `VALIDATION_JOBS` defaults to 2 for modest
 hosts. CI runs the same script on both native architectures.

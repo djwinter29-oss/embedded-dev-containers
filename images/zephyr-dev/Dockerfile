@@ -49,7 +49,9 @@ RUN case "${TARGETARCH}" in \
     && grep "  ${archive}$" /tmp/sdk-sha256.sum | sha256sum --check --strict - \
     && tar -xJf "${archive}" -C /opt/zephyr-sdk --strip-components=1 \
     && mkdir -p /opt/zephyr-sdk/gnu \
-    && for toolchain in arm-zephyr-eabi riscv64-zephyr-elf x86_64-zephyr-elf; do \
+    && for toolchain in arm-zephyr-eabi riscv64-zephyr-elf x86_64-zephyr-elf \
+        xtensa-espressif_esp32_zephyr-elf xtensa-espressif_esp32s2_zephyr-elf \
+        xtensa-espressif_esp32s3_zephyr-elf; do \
         archive="toolchain_gnu_linux-${sdk_arch}_${toolchain}.tar.xz"; \
         curl --fail --location --retry 5 --output "${archive}" \
             "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK_VERSION}/${archive}" \
@@ -81,11 +83,11 @@ RUN mkdir -p "${ZEPHYR_BASE}" \
     && test "$(sed -n 's/^VERSION_MAJOR = //p' "${ZEPHYR_BASE}/VERSION").$(sed -n 's/^VERSION_MINOR = //p' "${ZEPHYR_BASE}/VERSION").$(sed -n 's/^PATCHLEVEL = //p' "${ZEPHYR_BASE}/VERSION")" = "${ZEPHYR_VERSION}" \
     && west init -l "${ZEPHYR_BASE}" \
     && cd /opt/zephyrproject \
-    && west update --narrow -o=--depth=1 cmsis cmsis_6 hal_nordic hal_stm32 \
+    && west update --narrow -o=--depth=1 cmsis cmsis_6 hal_espressif hal_nordic hal_stm32 \
     && west manifest --resolve > /opt/zephyrproject/west-resolved.yml \
     && pip freeze --all > /opt/python-packages.txt \
     && dpkg-query -W > /opt/os-packages.txt \
-    && for project in zephyr modules/hal/cmsis modules/hal/cmsis_6 modules/hal/nordic modules/hal/stm32; do \
+    && for project in zephyr modules/hal/cmsis modules/hal/cmsis_6 modules/hal/espressif modules/hal/nordic modules/hal/stm32; do \
         git config --system --add safe.directory "/opt/zephyrproject/${project}" || exit 1; \
     done \
     && userdel ubuntu \
@@ -105,7 +107,7 @@ ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="zephyr-dev" \
-      org.opencontainers.image.description="Zephyr development and Ztest/Twister testing with Arm, RISC-V and x86 toolchains" \
+      org.opencontainers.image.description="Zephyr development and Ztest/Twister testing with Arm, RISC-V, Xtensa (ESP32) and x86 toolchains" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

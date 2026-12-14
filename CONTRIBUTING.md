@@ -13,6 +13,22 @@ images/
     version
     Gemfile
     Gemfile.lock
+  pico-dev/
+    Dockerfile
+    version
+    Gemfile
+    Gemfile.lock
+    requirements.in
+    requirements.lock
+    tools-sha256.sum
+  stm32-dev/
+    Dockerfile
+    version
+    Gemfile
+    Gemfile.lock
+    requirements.in
+    requirements.lock
+    tools-sha256.sum
   embedded-rust-dev/
     Dockerfile
     version
@@ -39,11 +55,9 @@ tests/
   dependabot.yml
 ```
 
-`embedded-c-dev`, `embedded-rust-dev` and `zephyr-dev` are implemented independently.
-`esp-idf` remains a roadmap entry. `embedded-base` is an optional roadmap entry,
-not a required parent image. Create roadmap directories only for useful implementations;
-introduce a shared base only when actual image overlap justifies its maintenance
-and release coupling.
+`zephyr-dev`, `pico-dev`, `stm32-dev`, `embedded-c-dev` and `embedded-rust-dev` are implemented independently.
+`esp-idf` remains a roadmap entry. Create roadmap directories only for useful
+implementations. Images stay independent; do not introduce a shared base image.
 
 ## Development
 

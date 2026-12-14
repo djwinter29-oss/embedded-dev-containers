@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing IMAGE/vVERSION tag for zephyr-dev, embedded-c-dev or embedded-rust-dev"
+        description: "Existing IMAGE/vVERSION tag for zephyr-dev, pico-dev, stm32-dev, embedded-c-dev or embedded-rust-dev"
         type: string
         required: true
       promote_latest:
@@ -29,6 +29,8 @@ jobs:
       (!github.event.release.prerelease && !github.event.release.draft &&
        (startsWith(github.event.release.tag_name, 'zephyr-dev/v') ||
         startsWith(github.event.release.tag_name, 'embedded-c-dev/v') ||
+        startsWith(github.event.release.tag_name, 'pico-dev/v') ||
+        startsWith(github.event.release.tag_name, 'stm32-dev/v') ||
         startsWith(github.event.release.tag_name, 'embedded-rust-dev/v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -46,7 +48,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^(zephyr-dev|embedded-c-dev|embedded-rust-dev)/v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^(zephyr-dev|pico-dev|stm32-dev|embedded-c-dev|embedded-rust-dev)/v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$ ]]; then
             echo "::error::Expected a registered IMAGE/vVERSION release tag."
             exit 1
           fi
