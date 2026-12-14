@@ -13,6 +13,7 @@ no shared base image to couple otherwise independent toolchains.
 | `ghcr.io/OWNER/zephyr-dev` | Implemented; published only after a maintainer release | Zephyr builds, Ztest, FFF and Twister |
 | `ghcr.io/OWNER/pico-dev` | Implemented; release required | Raspberry Pi Pico (RP2040/RP2350): Pico SDK, Arm GNU, picotool, OpenOCD, Rust, Ceedling and pytest |
 | `ghcr.io/OWNER/stm32-dev` | Implemented; release required | STM32: Arm GNU, OpenOCD, ST-LINK tools, gdb-multiarch, Rust, Ceedling and pytest |
+| `ghcr.io/OWNER/esp-idf-dev` | Implemented; release required | ESP32 family: ESP-IDF, Xtensa/RISC-V toolchains, esptool, OpenOCD, Rust (espup), Ceedling and pytest |
 | `ghcr.io/OWNER/embedded-c-dev` | Implemented (generic fallback); release required | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools |
 | `ghcr.io/OWNER/embedded-rust-dev` | Implemented; release required | Embedded Rust, native tests and Cortex-M/RISC-V cross-compilation |
 | `ghcr.io/OWNER/esp-idf` | Planned, not available | Espressif ESP-IDF development, builds and testing |
@@ -101,6 +102,7 @@ Independently built and versioned environments:
 | --- | --- | --- |
 | `pico-dev` | `1.0.0-sdk2.3.0-arm13.3.rel1` | [Pico SDK, Rust, picotool, OpenOCD and pytest](images/pico-dev/README.md) |
 | `stm32-dev` | `1.0.0-arm13.3.rel1-rust1.100.1` | [Arm GNU, ST-LINK, OpenOCD, Rust and pytest](images/stm32-dev/README.md) |
+| `esp-idf-dev` | `1.0.0-idf5.5.6-rust1.100.1` | [ESP-IDF, Rust (Xtensa/RISC-V) and pytest](images/esp-idf-dev/README.md) |
 | `embedded-c-dev` | `1.0.0-gcc13-ceedling1.2.3` | [C/C++ build, Ceedling and Unity/CMock usage](images/embedded-c-dev/README.md) |
 | `embedded-rust-dev` | `1.0.0-rust1.100.1` | [Rust host tests and bare-metal targets](images/embedded-rust-dev/README.md) |
 
@@ -391,6 +393,10 @@ docker run --rm --init \
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
   stm32-dev:local bash /repo/scripts/validate-stm32.sh
+
+docker run --rm --init \
+  --mount "type=bind,source=$PWD,target=/repo,readonly" \
+  esp-idf-dev:local bash /repo/scripts/validate-esp-idf.sh
 
 # Optional persistent reports (directory must be writable by container UID 1000).
 mkdir -p build/validation

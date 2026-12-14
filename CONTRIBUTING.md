@@ -29,6 +29,14 @@ images/
     requirements.in
     requirements.lock
     tools-sha256.sum
+  esp-idf-dev/
+    Dockerfile
+    version
+    Gemfile
+    Gemfile.lock
+    requirements.in
+    requirements.lock
+    tools-sha256.sum
   embedded-rust-dev/
     Dockerfile
     version
@@ -55,7 +63,7 @@ tests/
   dependabot.yml
 ```
 
-`zephyr-dev`, `pico-dev`, `stm32-dev`, `embedded-c-dev` and `embedded-rust-dev` are implemented independently.
+`zephyr-dev`, `pico-dev`, `stm32-dev`, `esp-idf-dev`, `embedded-c-dev` and `embedded-rust-dev` are implemented independently.
 `esp-idf` remains a roadmap entry. Create roadmap directories only for useful
 implementations. Images stay independent; do not introduce a shared base image.
 

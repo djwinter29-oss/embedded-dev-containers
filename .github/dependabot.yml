@@ -39,3 +39,11 @@ updates:
     directory: /images/stm32-dev
     schedule:
       interval: weekly
+  - package-ecosystem: docker
+    directory: /images/esp-idf-dev
+    schedule:
+      interval: weekly
+  - package-ecosystem: bundler
+    directory: /images/esp-idf-dev
+    schedule:
+      interval: weekly

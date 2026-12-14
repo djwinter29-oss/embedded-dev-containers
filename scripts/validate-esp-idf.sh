@@ -29,7 +29,7 @@ trap 'rm -rf -- "$work"' EXIT
 
 cp -R "$repo_root/tests/esp-idf-smoke/." "$work/idf"
 for target in esp32 esp32s3 esp32c3; do
-    idf.py -C "$work/idf" -B "$work/build-$target" -DIDF_TARGET="$target" build
+    idf.py -C "$work/idf" -B "$work/build-$target" -DSDKCONFIG="$work/sdkconfig-$target" -DIDF_TARGET="$target" build
     test -s "$work/build-$target/esp_idf_smoke.bin"
 done
 

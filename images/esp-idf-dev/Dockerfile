@@ -39,6 +39,7 @@ ARG ESP_RUST_VERSION=1.100.0.0
 ENV RUSTUP_HOME=/opt/rustup \
     CARGO_HOME=/home/developer/.cargo \
     RUSTUP_AUTO_INSTALL=0
+# hadolint ignore=DL3003,SC2100
 RUN set -eu; \
     case "$(uname -m)" in \
         x86_64) triple=x86_64-unknown-linux-gnu; sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;; \
@@ -59,7 +60,7 @@ RUN set -eu; \
     esac; \
     curl -fsSL --retry 3 -o "/tmp/${espup}" \
         "https://github.com/esp-rs/espup/releases/download/v${ESPUP_VERSION}/${espup}"; \
-    grep -F "  ${espup}" /tmp/tools-sha256.sum | sha256sum -c -; \
+    (cd /tmp && grep -F "  ${espup}" tools-sha256.sum | sha256sum -c -); \
     chmod +x "/tmp/${espup}"; \
     CARGO_HOME=/opt/cargo PATH="/opt/cargo/bin:${PATH}" "/tmp/${espup}" install --targets esp32,esp32s2,esp32s3 \
         --toolchain-version "${ESP_RUST_VERSION}" --export-file /opt/export-esp.sh --name esp; \
@@ -94,6 +95,7 @@ RUN gem install --no-document bundler --version "${BUNDLER_VERSION}" \
     && groupadd --gid 1000 developer \
     && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash developer \
     && mkdir -p /workspaces /home/developer/.cargo \
+    && mkdir -m 1777 "${IDF_TOOLS_PATH}/root_managed_components" \
     && chown developer:developer /workspaces /home/developer/.cargo
 
 USER 1000:1000
