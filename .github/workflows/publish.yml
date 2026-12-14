@@ -1,0 +1,145 @@
+name: Publish zephyr-dev
+run-name: Release zephyr-dev (${{ github.event.release.tag_name || inputs.release_tag }})
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag, e.g. zephyr-dev/v1.0.0-zephyr4.5.0-sdk1.0.1"
+        type: string
+        required: true
+      promote_latest:
+        description: Also move latest to this validated release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-zephyr-dev
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.release.prerelease && !github.event.release.draft &&
+       startsWith(github.event.release.tag_name, 'zephyr-dev/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      ref: ${{ steps.verify.outputs.commit }}
+      version: ${{ steps.verify.outputs.version }}
+      image: ${{ steps.verify.outputs.image }}
+      latest: ${{ steps.verify.outputs.latest }}
+    steps:
+      - name: Select a release tag, never an arbitrary branch
+        id: select
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^zephyr-dev/v[0-9]+\.[0-9]+\.[0-9]+-zephyr[0-9]+\.[0-9]+\.[0-9]+-sdk[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected an image-scoped zephyr-dev/vVERSION release tag."
+            exit 1
+          fi
+          echo "ref=refs/tags/$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.select.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release ancestry and version
+        id: verify
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PROMOTE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_latest }}
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"; then
+            echo "::error::Release commit must be on the default branch."
+            exit 1
+          fi
+          version=$(cat images/zephyr-dev/version)
+          if [[ "$RELEASE_TAG" != "zephyr-dev/v$version" ]]; then
+            echo "::error::Release tag does not match images/zephyr-dev/version."
+            exit 1
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/zephyr-dev" >> "$GITHUB_OUTPUT"
+          echo "latest=$PROMOTE_LATEST" >> "$GITHUB_OUTPUT"
+
+  publish-platform:
+    needs: prepare
+    environment: ghcr-release
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: amd64
+          - runner: ubuntu-24.04-arm
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/build-zephyr
+        with:
+          architecture: ${{ matrix.architecture }}
+          no-cache: "true"
+      - name: Authenticate to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the exact image that passed validation
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          docker tag zephyr-dev:validation "$IMAGE:$VERSION-$ARCHITECTURE"
+          docker push "$IMAGE:$VERSION-$ARCHITECTURE"
+
+  publish-manifest:
+    needs: [prepare, publish-platform]
+    environment: ghcr-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish multi-platform version and optionally latest
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PROMOTE_LATEST: ${{ needs.prepare.outputs.latest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          if [[ "$PROMOTE_LATEST" == true ]]; then
+            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+          fi
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
