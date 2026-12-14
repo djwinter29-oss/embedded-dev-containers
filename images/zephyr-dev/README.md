@@ -3,7 +3,60 @@
 Zephyr development environment for local builds and CI, with Ztest, FFF,
 Twister, QEMU and SDK cross-compilers.
 
+## Start here
+
+1. [Pull or build the image](#pull-or-build).
+2. [Run it with your project](#interactive-development-and-bind-mounts).
+3. [Build a sample](#build-zephyr-samples).
+4. [Validate the image](#validation).
+
+**More:** [Environment](#environment) · [ESP32](#esp32-family) ·
+[Ztest and Twister](#ztest-fff-and-twister) ·
+[Additional modules](#additional-modules) ·
+[GitHub Actions](#github-actions-consumers) ·
+[Versioning and references](#versioning-and-references)
+
+## Pull or build
+
+### Pull a published image
+
+Use a versioned tag after the image has been released:
+
+```sh
+# Set this to the lowercase owner of your GitHub repository.
+OWNER=djwinter29-oss
+VERSION=1.1.0-zephyr4.5.0-sdk1.0.1
+IMAGE="ghcr.io/$OWNER/zephyr-dev:$VERSION"
+docker pull "$IMAGE"
+```
+
+Public GHCR packages can be pulled anonymously after their visibility is set to
+public. `latest` exists only after explicit promotion; prefer the versioned tag
+or `ghcr.io/OWNER/zephyr-dev@sha256:...` for locked CI builds.
+
+### Build locally
+
+Build from the repository root if you do not want to pull from GHCR:
+
+```sh
+docker buildx build --load \
+  --file images/zephyr-dev/Dockerfile \
+  --build-arg IMAGE_VERSION="$(cat images/zephyr-dev/version)" \
+  --build-arg SOURCE_URL="https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner)" \
+  --build-arg VCS_REF="$(git rev-parse HEAD)" \
+  --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  --tag zephyr-dev:local .
+IMAGE=zephyr-dev:local
+```
+
+The `gh` command is only for local source metadata; if unavailable, supply your
+repository URL directly. Use `--no-cache --pull` for a security refresh.
+Downloads and extraction require several GB of disk; allow at least 15 GB free
+for an initial build and its cache.
+
 ## Environment
+
+### Versions and reproducibility
 
 | Component | Selected version |
 | --- | --- |
@@ -25,13 +78,15 @@ recorded in `/opt/os-packages.txt`; Python versions are recorded in
 `/opt/python-packages.txt`. A clean rebuild is not promised to be bit-for-bit
 identical: use a published image **digest** when exact reuse matters.
 
+### Supported platforms
+
 Native container platforms: **linux/amd64** and **linux/arm64**. CI validates
 each on its own GitHub-hosted runner. Linux Docker Engine, Docker Desktop on
 macOS (including Apple Silicon), and Docker Desktop/WSL2 on Windows can run the
 Linux image. Examples use a POSIX shell; on Windows, run them in WSL2.
 Cross-running an AMD64 container on ARM64 is not the supported test path.
 
-Included:
+### Included tools and workspace
 
 - SDK Arm, RISC-V, x86 and Espressif Xtensa cross-compilers, SDK QEMU and
   OpenOCD host tools.
@@ -45,23 +100,28 @@ Included:
 - Non-root `developer` user (UID/GID `1000:1000`), no sudo, working directory
   `/workspaces`. The Python environment is on `PATH` in both shells and CI.
 
-Not included: every vendor HAL/module, every SDK architecture (for example,
-other Xtensa DSP cores), Espressif's Wi-Fi/Bluetooth binary blobs, proprietary
-probe tools, physical boards or a USB/udev service. Some applications require
-additional manifest modules or host utilities. The initially selected
-toolchains cover many boards, not every board in Zephyr. See
-[Additional modules](#additional-modules).
+### Limitations
+
+The image does not include every vendor HAL or SDK architecture (such as other
+Xtensa DSP cores), Espressif's Wi-Fi/Bluetooth binary blobs, proprietary probe
+tools, physical boards, or a USB/udev service. Some applications need extra
+manifest modules or host utilities. The included toolchains support many, but
+not all, Zephyr boards. See [Additional modules](#additional-modules).
 
 ## ESP32 family
 
-Included: Xtensa toolchains for ESP32, ESP32-S2 and ESP32-S3, the RISC-V
-toolchain used by ESP32-C3/C6/H2, the `hal_espressif` module and `esptool`.
+The image includes:
+
+- Xtensa toolchains for ESP32, ESP32-S2 and ESP32-S3.
+- The RISC-V toolchain used by ESP32-C3/C6/H2.
+- The `hal_espressif` module and `esptool`.
+
 Validation builds Hello World for `esp32_devkitc/esp32/procpu`,
 `esp32s2_devkitc/esp32s2`, `esp32s3_devkitc/esp32s3/procpu` and
-`esp32c3_devkitm`. Flashing and running on hardware has not been validated.
-Wi-Fi and Bluetooth need Espressif's proprietary binary blobs, which are not
-bundled; fetch them in your own workspace with `west blobs fetch hal_espressif`
-after reviewing their licence.
+`esp32c3_devkitm`. Flashing and running on hardware have not been validated.
+Wi-Fi and Bluetooth require Espressif's proprietary binary blobs, which are
+not bundled. To use them, fetch the blobs in your workspace with
+`west blobs fetch hal_espressif` after reviewing their licence.
 
 ```sh
 west build -p always -b esp32s3_devkitc/esp32s3/procpu \
@@ -74,40 +134,6 @@ west flash -d build/hello-esp32s3 --esp-device /dev/ttyUSB0
 The container user must be allowed to open the device (for example, `--group-add`
 with the host's `dialout` GID). USB passthrough is not supported on Docker
 Desktop for macOS/Windows without extra tooling.
-
-## Pull or build
-
-After a release has been published:
-
-```sh
-# Set this to the lowercase owner of your GitHub repository.
-OWNER=djwinter29-oss
-VERSION=1.1.0-zephyr4.5.0-sdk1.0.1
-IMAGE="ghcr.io/$OWNER/zephyr-dev:$VERSION"
-docker pull "$IMAGE"
-```
-
-Public GHCR packages can be pulled anonymously after their visibility is set to
-public. `latest` exists only after explicit promotion; prefer the versioned tag
-or `ghcr.io/OWNER/zephyr-dev@sha256:...` for locked CI builds.
-
-Build from the repository root without GHCR access:
-
-```sh
-docker buildx build --load \
-  --file images/zephyr-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/zephyr-dev/version)" \
-  --build-arg SOURCE_URL="https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner)" \
-  --build-arg VCS_REF="$(git rev-parse HEAD)" \
-  --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  --tag zephyr-dev:local .
-IMAGE=zephyr-dev:local
-```
-
-The `gh` command is only for local source metadata; if unavailable, supply your
-repository URL directly. Use `--no-cache --pull` for a security refresh.
-Downloads and extraction require several GB of disk; allow at least 15 GB free
-for an initial build and its cache.
 
 ## Interactive development and bind mounts
 
@@ -203,7 +229,7 @@ Twister writes JSON, JUnit XML and logs to its output directory. Reports under
 `/tmp` disappear when a `--rm` container exits; use a writable bind-mounted
 output directory to retain them.
 
-### Additional modules
+## Additional modules
 
 As the default developer user, fetch an additional project from the pinned
 manifest when needed (network required):
@@ -220,7 +246,7 @@ explicitly set `ZEPHYR_BASE=/workspaces/project/zephyr` when running the
 container, then run west inside that workspace. Keep it on Zephyr 4.5.0; other
 Zephyr releases need their own validated Python/SDK dependency set.
 
-### GitHub Actions consumers
+## GitHub Actions consumers
 
 After publishing, a downstream repository can use this in a job:
 
@@ -231,7 +257,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build with the development image
