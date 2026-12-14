@@ -6,8 +6,9 @@ Development environment for Raspberry Pi Pico boards using RP2040 or RP2350.
 
 1. [Pull or build the image](#pull-or-build).
 2. [Run it with your project](#interactive-development).
-3. [Build Pico firmware](#build-firmware).
-4. [Validate the image](#validation).
+3. [Build a sample application](#build-firmware).
+4. [Flash it to a board](#hardware-access).
+5. [Validate the image](#validation).
 
 **More:** [Environment](#environment) ·
 [Hardware access](#hardware-access) ·
@@ -100,8 +101,26 @@ to the mounted project directory.
 
 ## Build firmware
 
-Run these commands inside the container from a Pico SDK project directory.
-Use a separate build directory for each board:
+To try the toolchain before using your own project, build the included
+[Pico smoke project](../../tests/pico-smoke/) from the repository root. This
+example uses the local image; if you pulled from GHCR, set `IMAGE` to that tag.
+
+```sh
+IMAGE=pico-dev:local
+
+docker run --rm \
+  --mount "type=bind,source=$PWD,target=/repo" \
+  --workdir /repo \
+  "$IMAGE" bash -c '
+    cmake -S /repo/tests/pico-smoke -B /repo/build/pico -G Ninja \
+      -DPICO_BOARD=pico -DPICO_PLATFORM=rp2040 &&
+    cmake --build /repo/build/pico
+  '
+```
+
+The build produces `build/pico/pico_smoke.uf2` on the host. For your own Pico
+SDK project, run its CMake build inside the container and use a separate build
+directory for each board:
 
 ```sh
 cmake -S . -B build-pico -G Ninja -DPICO_BOARD=pico
@@ -116,14 +135,30 @@ and exposed through `PICO_SDK_PATH`.
 
 ## Hardware access
 
-For Linux Docker Engine, pass the board's actual device node to `--device`.
-For example, if `lsusb` reports Bus 001 Device 004 in bootloader mode, pass
-`--device /dev/bus/usb/001/004`; use `/dev/ttyACM0` for serial access.
-`/dev/bus/usb` by itself is a directory and cannot be passed as a Docker
-device. Device paths may change when the board resets; install the Raspberry Pi
-udev rules on the host and make sure the container user has access (use
-`--group-add` for the device's group if needed). Docker Desktop may need
-additional USB passthrough tooling.
+For Linux Docker Engine, put the board in BOOTSEL mode and pass its USB device
+node to Docker. If `lsusb` reports Bus 001 Device 004, use
+`/dev/bus/usb/001/004` below. Install the Raspberry Pi udev rules on the host;
+the example adds the device's group so the non-root container user can access
+it. USB paths can change when the board resets. `/dev/bus/usb` itself is a
+directory and cannot be passed with `--device`.
+
+Flash and run the sample built above:
+
+```sh
+IMAGE=pico-dev:local
+DEVICE=/dev/bus/usb/001/004
+
+docker run --rm --init \
+  --device "$DEVICE" \
+  --group-add "$(stat -c '%g' "$DEVICE")" \
+  --mount "type=bind,source=$PWD,target=/repo" \
+  --workdir /repo \
+  "$IMAGE" picotool load -x /repo/build/pico/pico_smoke.uf2
+```
+
+For serial access, also pass the board's device, for example
+`--device /dev/ttyACM0`. Docker Desktop may need additional USB passthrough
+tooling.
 
 ## Validation
 

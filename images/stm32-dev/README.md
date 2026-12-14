@@ -8,7 +8,8 @@ STM32 development tools for building, testing and flashing firmware.
 2. [Run it with your project](#interactive-development).
 3. [Build your firmware](#build-firmware).
 4. [Flash a binary on Linux](#flash-on-linux).
-5. [Validate the image](#validation).
+5. [Debug with OpenOCD and GDB](#debug-with-openocd-and-gdb).
+6. [Validate the image](#validation).
 
 **More:** [Environment](#environment) ·
 [Limitations](#limitations) ·
@@ -109,10 +110,26 @@ other build command inside the container. A complete STM32 build also needs
 the project's startup code, linker script, CMSIS/HAL dependencies and
 board-specific configuration; these are not bundled in the image.
 
-The included [validation script](../../scripts/validate-stm32.sh) provides a
-reference cross-compilation check for Cortex-M4F and Cortex-M7 C targets, plus
-Rust builds for the supported Cortex-M targets. It is a toolchain smoke test,
-not a ready-to-flash application.
+If your build produces an ELF file, convert it to the raw binary expected by
+the flashing example:
+
+```sh
+arm-none-eabi-objcopy -O binary build/firmware.elf build/firmware.bin
+```
+
+Replace the input and output paths with your project's build artifacts. The
+repository's [C smoke source](../../tests/stm32-smoke/main.c) and
+[linker script](../../tests/stm32-smoke/link.ld) show the compiler/linker
+flags used by the [validation script](../../scripts/validate-stm32.sh) for
+Cortex-M4F and Cortex-M7. This smoke test is not a bootable application: it
+does not provide startup code or a vector table. Validation also builds Rust
+for the supported Cortex-M targets.
+
+For a complete CMake/GNU Arm example with startup files, linker script and
+build/flash targets, see this
+[community STM32F4 Discovery template](https://github.com/ahessling/STM32F4Template).
+It targets that specific board; adapt its MCU and probe configuration for your
+hardware.
 
 ## Flash on Linux
 
@@ -135,6 +152,74 @@ docker run --rm --init \
 ```
 
 Docker Desktop may need additional USB passthrough tooling.
+
+## Debug with OpenOCD and GDB
+
+Start an interactive container with the ST-LINK device passed through. Replace
+the image tag and USB path with your values:
+
+```sh
+IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+DEVICE=/dev/bus/usb/001/004
+
+docker run --rm -it --init \
+  --device "$DEVICE" \
+  --group-add "$(stat -c '%g' "$DEVICE")" \
+  --mount "type=bind,source=$PWD,target=/workspaces/project" \
+  --workdir /workspaces/project \
+  "$IMAGE"
+```
+
+OpenOCD needs one configuration for the debug probe and another for the MCU.
+To keep board-specific settings with your project, create an `openocd.cfg` in
+the project root. This example is for an STM32F4 target with an ST-LINK probe:
+
+```text
+source [find interface/stlink.cfg]
+transport select swd
+source [find target/stm32f4x.cfg]
+```
+
+For another board, choose the matching interface and target files from the
+installed OpenOCD scripts. List the available files with:
+
+```sh
+find /usr/share/openocd/scripts/interface \
+  /usr/share/openocd/scripts/target \
+  -maxdepth 1 -type f -name '*.cfg' -print
+```
+
+Inside the container, start OpenOCD and GDB:
+
+```sh
+openocd -f openocd.cfg &
+gdb-multiarch build/firmware.elf
+```
+
+At the GDB prompt, connect to OpenOCD and control the target:
+
+```text
+target extended-remote localhost:3333
+monitor reset halt
+load
+monitor reset run
+```
+
+`load` programs the ELF through OpenOCD. The server's GDB port is 3333 by
+default; see the [OpenOCD User's Guide](https://openocd.org/doc/html/) for
+other targets and probe configurations.
+
+### Troubleshooting hardware access
+
+- If `st-info --probe` cannot see the probe, confirm it appears in host `lsusb`
+  output, update `DEVICE` if its bus/device number changed, and start a new
+  container. The host must also have suitable ST-LINK udev rules and
+  permissions for the device node.
+- If OpenOCD cannot connect to the target, check its output for configuration
+  errors, confirm the selected interface and target match your probe and MCU,
+  and verify that the board is powered.
+- If GDB cannot connect to `localhost:3333`, confirm OpenOCD is still running
+  and that its output reports the GDB server listening on port 3333.
 
 ## Validation
 
