@@ -4,68 +4,20 @@ Keep images independently useful and independently releasable. Discuss large
 toolchain additions before implementation. Do not add a shared base merely to
 deduplicate a short package list.
 
-## Layout
+## Repository map
 
-```text
-images/
-  embedded-c-dev/
-    Dockerfile
-    version
-    Gemfile
-    Gemfile.lock
-  pico-dev/
-    Dockerfile
-    version
-    Gemfile
-    Gemfile.lock
-    requirements.in
-    requirements.lock
-    tools-sha256.sum
-  stm32-dev/
-    Dockerfile
-    version
-    Gemfile
-    Gemfile.lock
-    requirements.in
-    requirements.lock
-    tools-sha256.sum
-  esp-idf-dev/
-    Dockerfile
-    version
-    Gemfile
-    Gemfile.lock
-    requirements.in
-    requirements.lock
-    tools-sha256.sum
-  embedded-rust-dev/
-    Dockerfile
-    version
-  zephyr-dev/
-    Dockerfile
-    version
-    requirements.in
-    requirements.lock
-    sdk-sha256.sum
-scripts/
-  ci-images.py
-  validate-embedded-c.sh
-  validate-embedded-rust.sh
-  validate-zephyr.sh
-tests/
-  embedded-c-smoke/
-  embedded-rust-smoke/
-  test_ci_images.py
-  zephyr-smoke/
-.github/
-  actions/build-image/
-  workflows/validate.yml
-  workflows/publish.yml
-  dependabot.yml
-```
+- `images/<image>/` contains each image's Dockerfile, version, README and
+  dependency locks or checksums.
+- `scripts/` contains the CI image selector and validators for all six images.
+- `tests/` contains smoke fixtures for all six images and the CI selector tests.
+- `.github/` contains the shared build action, validation and publishing
+  workflows, and Dependabot configuration.
+- `docs/` contains third-party notices.
 
-`zephyr-dev`, `pico-dev`, `stm32-dev`, `esp-idf-dev`, `embedded-c-dev` and `embedded-rust-dev` are implemented independently.
-`esp-idf` remains a roadmap entry. Create roadmap directories only for useful
-implementations. Images stay independent; do not introduce a shared base image.
+The six supported images are listed in the [README image table](README.md#images).
+`esp-idf-dev` is the supported ESP-IDF image; there is no separate `esp-idf`
+image. Keep images independent; do not add a shared base just to deduplicate a
+short package list.
 
 ## Development
 
@@ -85,41 +37,16 @@ layers so each release's metadata does not invalidate toolchain caches.
 
 ## Dependency updates
 
-Dependabot proposes weekly GitHub Actions, Docker base and Ruby dependency updates.
-Review OS/Rust version upgrades rather than automatically changing release series.
-Zephyr, SDK, Python dependencies and standalone lint tool pins require a reviewed
-maintainer update. Check upstream security advisories at least monthly and before
-releasing; the scheduled clean build is a compatibility check, not a CVE scanner.
+Dependabot proposes weekly updates for GitHub Actions, Docker bases and Ruby
+dependencies. Review OS and Rust version changes rather than automatically
+changing release series. Zephyr, SDK, Python dependencies and standalone lint
+tool pins need a maintainer review. Check upstream security advisories at least
+monthly and before releases; scheduled clean builds check compatibility, not
+vulnerabilities.
 
-For Python updates, install [uv](https://docs.astral.sh/uv/) **0.13.15** in a
-temporary virtual environment. The compiler targets Python 3.12 and emits
-cross-platform markers and hashes for both Linux architectures:
+### Cross-image update checklist
 
-```sh
-python3 -m venv /tmp/embedded-lock-tools
-/tmp/embedded-lock-tools/bin/pip install --index-url https://pypi.org/simple uv==0.13.15
-/tmp/embedded-lock-tools/bin/uv --no-config pip compile \
-  --index-url https://pypi.org/simple \
-  --python-version 3.12 --universal --generate-hashes --no-emit-index-url \
-  --upgrade \
-  --output-file images/zephyr-dev/requirements.lock \
-  images/zephyr-dev/requirements.in
-```
-
-Use a clean public-index configuration; do not emit local authenticated index
-URLs into the lock file. Without `--upgrade`, uv prefers existing locked
-versions. Inputs reference the exact Zephyr commit; update them when Zephyr moves.
-Do not edit the generated hashes manually.
-
-The SDK uses upstream minimal and individual GNU toolchain archives, verified
-against committed SHA-256 values before extraction. It installs host tools at
-their final path using the upstream hosttools installer (the host-tool step of
-SDK setup), avoiding interactive setup and additional unchecked downloads.
-Verify new checksums against the official release through a trusted channel.
-Retain SDK/compiler licence files. Prefer selectively adding toolchains over
-shipping every SDK architecture by default.
-
-For an update:
+For changes to an image's tools or dependencies:
 
 1. Verify supported compiler/framework pairings against version-specific official
    docs, including Zephyr/SDK compatibility for that image.
@@ -136,27 +63,79 @@ OS packages are intentionally not frozen to obsolete security patches. Published
 image digests, package inventories and the manifest commit identify each actual
 environment.
 
-For C/C++, update the exact Ceedling version in `Gemfile` and the Dockerfile
-together, then run `bundle _2.6.9_ lock --gemfile images/embedded-c-dev/Gemfile
---update --add-checksums` using a compatible Ruby installation. Keep the lock's
-Linux platforms and increment the image version. Unity and CMock come from that
-Ceedling distribution; do not install unrelated copies.
+### Zephyr Python dependencies
 
-For Rust, update the official base tag **and** digest, `RUST_VERSION`, version
-suffix and documentation together. Run the host tests and every installed
-bare-metal target build. The smoke crate has a committed Cargo lock and no
-external crates; adding dependencies requires reviewing and updating that lock.
+To update Zephyr's Python lock, install [uv](https://docs.astral.sh/uv/)
+**0.13.15** in a temporary virtual environment. This recipe targets Python 3.12
+and generates hashes for both Linux architectures:
+
+```sh
+python3 -m venv /tmp/embedded-lock-tools
+/tmp/embedded-lock-tools/bin/pip install \
+  --index-url https://pypi.org/simple uv==0.13.15
+/tmp/embedded-lock-tools/bin/uv --no-config pip compile \
+  --index-url https://pypi.org/simple \
+  --python-version 3.12 --universal --generate-hashes --no-emit-index-url \
+  --upgrade \
+  --output-file images/zephyr-dev/requirements.lock \
+  images/zephyr-dev/requirements.in
+```
+
+This command updates only Zephyr's lock. Update other images' Python locks
+separately, using their own inputs and target versions. Use a clean public-index
+configuration; do not write authenticated index URLs into lock files. Without
+`--upgrade`, uv prefers existing locked versions. Zephyr's inputs reference an
+exact source commit; update them when Zephyr moves. Do not edit generated hashes.
+
+### Zephyr SDK
+
+The SDK uses upstream minimal and individual GNU toolchain archives, verified
+against committed SHA-256 values before extraction. It installs host tools at
+their final path using the upstream hosttools installer (the host-tool step of
+SDK setup), avoiding interactive setup and additional unchecked downloads.
+Verify new checksums against the official release through a trusted channel.
+Retain SDK/compiler licence files. Prefer selectively adding toolchains over
+shipping every SDK architecture by default.
+
+### C/C++ dependencies
+
+Update the exact Ceedling version in `Gemfile` and the Dockerfile together.
+Then run this with a compatible Ruby installation:
+
+```sh
+bundle _2.6.9_ lock \
+  --gemfile images/embedded-c-dev/Gemfile \
+  --update --add-checksums
+```
+
+Keep the lock's Linux platforms and increment the image version. Unity and
+CMock come from that Ceedling distribution; do not install unrelated copies.
+
+### Rust toolchain
+
+Update the official base tag **and** digest, `RUST_VERSION`, version suffix and
+documentation together. Run the host tests and every installed bare-metal
+target build. The smoke crate has a committed Cargo lock and no external crates;
+adding dependencies requires reviewing and updating that lock.
 
 ## Releases
+
+Each image is independently versioned in `images/<image>/version`. Increment
+the environment version for every published change, including security rebuilds.
+Major versions indicate breaking environment/workflow changes; minor versions
+add compatible capabilities; patch versions fix or refresh an existing
+environment. Update the descriptive suffix when a significant toolchain version
+changes. Never reuse a published version or move a release tag.
 
 1. Merge the reviewed change and version bump to the default branch. Confirm
    **Validate images** passed on both architectures.
 2. Configure the `ghcr-release` protected environment and GHCR write access as
-   described in the README.
+   described in [Workflow and GHCR configuration](#workflow-and-ghcr-configuration).
 3. Create and push a matching image-scoped tag:
 
    ```sh
-   IMAGE=embedded-c-dev # or embedded-rust-dev / zephyr-dev
+   # Choose an image name from the README image table.
+   IMAGE=zephyr-dev
    VERSION=$(cat "images/$IMAGE/version")
    git tag -a "$IMAGE/v$VERSION" -m "Release $IMAGE $VERSION"
    git push origin "$IMAGE/v$VERSION"
@@ -172,14 +151,45 @@ external crates; adding dependencies requires reviewing and updating that lock.
 6. Check the GHCR visibility, image metadata and platform manifest. Record the
    resulting digest and relevant dependency/security changes in release notes.
 
-Do not move release tags. Release publishing also pushes the immutable `SEMVER`
-alias (for example `1.0.0`) and refuses to overwrite an existing version tag.
-Pushes to `main` publish `dev`/`dev-<sha>` tags through **Publish dev images**
-(environment `ghcr-dev`); these are never releases. Failed partial publications
-may leave architecture tags; they do not represent a complete release. Prefer a
-new patch version after
-a dependency or security refresh. `latest` is intentionally opt-in and should
-never be used to recover reproducibility.
+### Workflow and GHCR configuration
+
+- Stable GitHub Releases publish only registered image-scoped tags that match
+  the image's version file and point to a commit on the default branch. Drafts,
+  prereleases and releases for unregistered image names do not publish.
+- Release publishing adds the immutable SemVer alias (for example `1.0.0`) and
+  refuses to overwrite an existing version tag.
+- The release-event workflow skips publishing if no image inputs changed since
+  the previous tag. A manual **Publish images** dispatch validates the tag and
+  bypasses that no-change check.
+- Both native architectures must pass validation before the versioned
+  multi-platform image and SemVer alias are published. A failed partial
+  publication can leave architecture-specific tags; these are not consumer
+  release references.
+- Only a manual **Publish images** dispatch with `promote_latest` enabled moves
+  `latest` through the workflow. To manually point it at an existing validated
+  release instead, run
+  `docker buildx imagetools create --tag ghcr.io/OWNER/IMAGE:latest ghcr.io/OWNER/IMAGE:VERSION`
+  with a token that has `write:packages`.
+- Pushes to `main` publish `dev` and `dev-<sha>` tags for changed images; they
+  never move `latest`. Periodically clean up old `dev-<sha>-<arch>` package
+  versions (for example, retain about the last 10).
+- The weekly clean validation rebuild detects upstream/package breakage; it
+  does not publish or automatically release security updates.
+- Publishing uses `GITHUB_TOKEN` with package-write permission only on publish
+  jobs. Actions are commit-pinned, checkout credentials are not persisted, and
+  no `pull_request_target` workflow executes untrusted code.
+
+Before the first publish, configure the GitHub environments and package:
+
+- **ghcr-dev**: restrict deployments to the default branch; reviewers are not
+  required.
+- **ghcr-release**: require reviewers and restrict deployments to image-scoped
+  release tags. Protect the default branch and release tag patterns as well;
+  environment approvals are enforced only when configured in repository
+  settings.
+- Ensure Actions can write packages. After each package's first push, set its
+  visibility to public if anonymous pulls are desired; a public repository
+  does not make newly created packages public automatically.
 
 ## Adding an image
 

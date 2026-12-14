@@ -6,7 +6,7 @@ there is no shared base image coupling otherwise independent toolchains.
 
 ## Images
 
-| Image | Version | Purpose | Package | Guide |
+| Image | Configured version | Purpose | Package | Guide |
 | --- | --- | --- | --- | --- |
 | `ghcr.io/OWNER/zephyr-dev` | `1.1.0-zephyr4.5.0-sdk1.0.1` | Zephyr builds, Ztest, FFF and Twister | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/zephyr-dev) | [Zephyr SDK and usage](images/zephyr-dev/README.md) |
 | `ghcr.io/OWNER/pico-dev` | `1.0.0-sdk2.3.0-arm13.3.rel1` | Raspberry Pi Pico SDK, Arm GNU, Rust, picotool, OpenOCD and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev) | [Pico SDK, Rust and tools](images/pico-dev/README.md) |
@@ -17,9 +17,11 @@ there is no shared base image coupling otherwise independent toolchains.
 
 These images are implemented and independently releasable; publication is
 maintainer-controlled. Adding or changing files does not publish an image. The
-GHCR links above open this repository's package pages. Set `OWNER` to the
-lowercase GitHub repository owner when pulling a published image; forks publish
-under their own owner and have different package pages.
+versions above come from each image's `version` file; package pages may show
+development tags until a stable release is published. The GHCR links above open
+this repository's package pages. Set `OWNER` to the lowercase GitHub repository
+owner when pulling a published image; forks publish under their own owner and
+have different package pages.
 
 Each image guide is the source of truth for its environment, build and run
 examples, and image-specific validation. The images target `linux/amd64` and
@@ -28,55 +30,50 @@ Docker Desktop on macOS (including Apple Silicon), and Docker Desktop/WSL2 on
 Windows can run the Linux images. Examples use a POSIX shell; on Windows, use
 WSL2.
 
-## Versioning and releases
+## Quick start
 
-Each image is independently versioned in `images/<image>/version`. Increment
-the environment version for every published change, including security rebuilds.
-Major versions indicate breaking environment/workflow changes; minor versions
-add compatible capabilities; patch versions fix or refresh an existing
-environment. Changes to significant toolchain versions must also update the
-image's descriptive version suffix. Never move a Git release tag or reuse a
-published version.
+Choose an image above, then follow its guide for project mounts, run commands,
+and any hardware setup. Check that image's GHCR page for available tags; the
+configured version in the table may not have a stable release yet.
 
-| Event | Tags | Behavior |
-| --- | --- | --- |
-| Stable release for `<image>/v<VERSION>` | `<VERSION>` and its `MAJOR.MINOR.PATCH` alias | Immutable; only the named image is published |
-| Manual publish with `promote_latest` | `latest` | Moves only when explicitly promoted |
-| Push to `main` changing an image | `dev-<12-char-sha>` and `dev` | Publishes changed images; `dev` moves |
-| Pull request | None | Builds and tests without publishing |
+From your project directory, pull and start a published development image:
 
-Pin a full release tag or image digest (`@sha256:...`) in production CI. Use
-`dev` only to try unreleased builds. Both native architectures must pass
-validation before a release manifest or `latest` is published. Intermediate
-architecture tags are implementation artifacts, not consumer references.
+```sh
+OWNER=djwinter29-oss
+IMAGE=zephyr-dev
+TAG=dev
+IMAGE_REF="ghcr.io/$OWNER/$IMAGE:$TAG"
+docker pull "$IMAGE_REF"
+docker run --rm -it --init \
+  --mount "type=bind,source=$PWD,target=/workspaces/project" \
+  --workdir /workspaces/project \
+  "$IMAGE_REF"
+```
 
-- A weekly clean validation rebuild checks upstream/package compatibility; it
-  does not publish or automatically release security updates.
-- A stable GitHub Release for a matching image-scoped tag, or a manual
-  **Publish images** run for that existing tag, can publish the image. The tag
-  must point to a commit on the default branch. Drafts, prereleases and
-  unregistered image names do not publish automatically.
-- Only a manual publish with `promote_latest` enabled moves `latest`. For the
-  first release, use the manual publish path if `latest` should be created.
-- A release cannot overwrite a published version. To move `latest` to an
-  existing release, run
-  `docker buildx imagetools create --tag ghcr.io/OWNER/IMAGE:latest ghcr.io/OWNER/IMAGE:VERSION`
-  with a token that has `write:packages`. Periodically clean up old
-  `dev-<sha>-<arch>` package versions (for example, retain the most recent 10).
-- Publishing uses `GITHUB_TOKEN` with package-write permission only on publish
-  jobs. Actions are commit-pinned, checkout credentials are not persisted, and
-  no `pull_request_target` workflow executes untrusted code.
-- Before publishing, configure the `ghcr-dev` environment for the default
-  branch (without reviewers) and the protected `ghcr-release` environment with
-  required reviewers and image-scoped tag restrictions. Protect the default
-  branch and release tag patterns too; environment approvals apply only when
-  configured in repository settings. Ensure Actions can write packages. After
-  the first push, set each GHCR package's visibility to public if anonymous
-  pulls are desired; a public repository does not make new packages public
-  automatically.
+Change `IMAGE` and `TAG` to select another image and an available tag from its
+package page. `dev` tracks unreleased builds and can move; use a full version
+tag or digest in production. Image guides cover tool-specific commands,
+hardware access, and host permission details.
 
-See [contributing](CONTRIBUTING.md) for release preparation and image
-maintenance.
+## Versions and releases
+
+The configured version for each image is shown above and stored in
+`images/<image>/version`. A stable release publishes that version and its
+`MAJOR.MINOR.PATCH` alias; both are immutable. `latest` moves only by explicit
+maintainer action.
+
+| Event | Result |
+| --- | --- |
+| Stable release for `<image>/v<VERSION>` | Publishes the image's versioned tag and SemVer alias |
+| Push to `main` changing an image | Publishes `dev-<12-char-sha>` and the moving `dev` tag |
+| Pull request matching validation paths | Runs lint for matching paths and validates affected images for build, test, or configuration changes. Root README-only changes do not trigger the workflow |
+| Manual promotion | Moves `latest` to a validated release |
+
+Both native architectures must pass validation before a release or promoted
+`latest` is published. Release-event publishing skips tags with no image-input
+changes since the previous tag; maintainers can dispatch the workflow for a
+validated tag instead. For release steps and GHCR configuration, see
+[Contributing: Releases](CONTRIBUTING.md#releases).
 
 ## Validation and maintenance
 
