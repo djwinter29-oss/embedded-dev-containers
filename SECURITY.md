@@ -2,23 +2,29 @@
 
 ## Scope and reporting
 
+Please report suspected vulnerabilities affecting repository code, CI and
+release workflows, dependency definitions, or images published by this project.
+
 These are development images, not minimal production application runtimes.
 Do not mount the Docker socket, host credentials or sensitive directories into
 untrusted builds. Avoid `--privileged`; physical probe access needs explicitly
 scoped devices, host udev rules and a separate hardware validation strategy.
 
-Report vulnerabilities privately through this repository's GitHub **Security >
-Report a vulnerability** feature when enabled. If private reporting is not
-enabled, contact the maintainer using a public profile contact method to arrange
-a private channel. Never put secrets or exploit details for an unpatched issue
-in a public issue. Non-sensitive dependency update requests can be public.
+When enabled, report vulnerabilities privately using
+[GitHub's Report a vulnerability feature](https://github.com/djwinter29-oss/embedded-dev-containers/security/advisories/new).
+If private reporting is not enabled, contact the maintainer through the
+[repository owner's GitHub profile](https://github.com/djwinter29-oss) to
+arrange a private channel. Include the affected image and version or commit,
+the component involved, the security impact, and steps to reproduce. Never put
+secrets or exploit details for an unpatched issue in a public issue.
+Non-sensitive dependency update requests can be public.
 
 ## Update policy
 
-The intended security maintenance target is each image's newest stable environment
-version. Historical version tags/digests are for reproducibility, not a promise
-of backported fixes. This community-maintained project provides no response-time
-or patch-time SLA.
+The intended security maintenance target is each image's newest stable
+environment version, listed in the [image table](README.md#images). Historical
+version tags/digests are for reproducibility, not a promise of backported fixes.
+This community-maintained project provides no response-time or patch-time SLA.
 
 - Dependabot proposes weekly action/base-image updates.
 - Weekly clean CI builds detect dependency breakage without publishing.

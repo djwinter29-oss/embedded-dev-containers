@@ -1,12 +1,50 @@
 # embedded-rust-dev
 
 Embedded Rust development with native tests and bare-metal cross-compilation.
-Published name: `ghcr.io/OWNER/embedded-rust-dev`.
-Image platforms: `linux/amd64` and `linux/arm64`, with native CI jobs for each.
+
+## Start here
+
+1. [Pull or build the image](#pull-or-build).
+2. [Run it with your project](#interactive-development).
+3. [Build, test and lint](#build-test-and-lint).
+4. [Validate the image](#validation).
+
+**More:** [Environment](#environment) ·
+[Limitations](#limitations) ·
+[Versioning and references](#versioning-and-references)
+
+## Pull or build
+
+### Pull a published image
+
+After a stable release has been published:
+
+```sh
+OWNER=djwinter29-oss
+VERSION=1.0.0-rust1.100.1
+IMAGE="ghcr.io/$OWNER/embedded-rust-dev:$VERSION"
+docker pull "$IMAGE"
+```
+
+Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev)
+for available tags. Forks publish under their own owner.
+
+### Build locally
+
+From the repository root, build for the host's architecture:
+
+```sh
+docker buildx build --load \
+  --file images/embedded-rust-dev/Dockerfile \
+  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
+  --tag embedded-rust-dev:local .
+```
 
 ## Environment
 
-| Component | Version / policy |
+### Versions and reproducibility
+
+| Component | Selected version or policy |
 | --- | --- |
 | Base | Official `rust:1.100.1-slim-bookworm`, multi-platform digest pinned |
 | rustc / Cargo | 1.100.1 / 1.100.1 |
@@ -21,45 +59,44 @@ Installed bare-metal targets:
 - `thumbv7em-none-eabihf`: Cortex-M4F/M7F with hardware floating point.
 - `riscv32imac-unknown-none-elf`: RV32IMAC.
 
-Toolchains are shared read-only under `/usr/local/rustup`. Normal Cargo caches
-belong to the developer, not root. Rustup verifies downloaded toolchain components
-against its pinned release manifest. Installed toolchain and OS inventories are
-in `/opt/rust-toolchain.txt` and `/opt/os-packages.txt`.
+Toolchains are shared read-only under `/usr/local/rustup`; normal Cargo
+caches belong to the `developer` user, not root. Rustup verifies downloaded
+toolchain components against its pinned release manifest. Installed toolchain
+and OS inventories are in `/opt/rust-toolchain.txt` and `/opt/os-packages.txt`.
 
-Not included: Zephyr, Ceedling, ESP-IDF, `probe-rs`, board HAL crates, a firmware
-linker script or physical probe access. Cross-target tests here **compile** a
-`no_std` library; they do not execute bare-metal firmware or validate hardware.
-Firmware using C dependencies may need additional cross-C toolchains/libraries.
-Rustup automatic installation is disabled; projects requesting another toolchain
-must use a separately maintained image rather than silently downloading one.
+The image supports **linux/amd64** and **linux/arm64**, with native CI jobs for
+each architecture. Examples use a POSIX shell; on Windows, run them in WSL2.
 
-## Build and run
+## Limitations
 
-From the repository root:
+This image does not include Zephyr, Ceedling, ESP-IDF, `probe-rs`, board HAL
+crates, a firmware linker script or physical probe access. Cross-target tests
+compile a `no_std` library; they do not execute bare-metal firmware or validate
+hardware. Firmware using C dependencies may need additional cross-compilers or
+libraries. Rustup automatic installation is disabled, so projects requesting
+another toolchain need a separately maintained image rather than silently
+downloading one.
 
-```sh
-docker buildx build --load -f images/embedded-rust-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
-  -t embedded-rust-dev:local .
-```
+## Interactive development
 
-Or, after the first release:
-
-```sh
-OWNER=djwinter29-oss
-docker pull "ghcr.io/$OWNER/embedded-rust-dev:1.0.0-rust1.100.1"
-```
-
-From your Rust project directory:
+Set `IMAGE` to a published tag or the local image built above, then run from
+your Rust project directory:
 
 ```sh
 IMAGE=embedded-rust-dev:local
+
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/app" \
-  --workdir /workspaces/app "$IMAGE"
+  --workdir /workspaces/app \
+  "$IMAGE"
 ```
 
-Inside the container, for a project with an existing Cargo lock:
+The project is mounted at `/workspaces/app`; build output stays on the host.
+The default user is `developer` (UID/GID `1000:1000`), without sudo.
+
+## Build, test and lint
+
+Inside the container, for a project with an existing Cargo lockfile:
 
 ```sh
 cargo test --locked
@@ -69,35 +106,46 @@ cargo fmt --all -- --check
 cargo build --locked --release --target thumbv7em-none-eabihf
 ```
 
-Initial external crate fetches need network access. Commit `Cargo.lock` and use
-`--locked` for reproducibility; use `--offline` after fetching or with vendored
-dependencies. The included smoke fixture has no external crates and runs
-entirely offline.
+For a minimal, dependency-free `no_std` library example, see the repository's
+[embedded Rust smoke crate](../../tests/embedded-rust-smoke/). The validation
+script builds it for all four installed bare-metal targets.
 
-The default user is `developer`, UID/GID `1000:1000`, without sudo. For a different
-host UID add `--user "$(id -u):$(id -g)" --env HOME=/tmp
---env CARGO_HOME=/tmp/cargo` to `docker run`. Mount a dedicated writable directory
-at that Cargo cache path if dependencies should persist between containers.
-Do not make shared toolchains writable or build ordinary projects as root.
+Initial external crate fetches need network access. Commit `Cargo.lock` and
+use `--locked` for reproducibility; use `--offline` after fetching or with
+vendored dependencies. The included smoke fixture has no external crates and
+runs entirely offline.
 
-## Validation and release
+For a different host UID, add
+`--user "$(id -u):$(id -g)" --env HOME=/tmp --env CARGO_HOME=/tmp/cargo`
+to `docker run`. Mount a dedicated writable directory at that Cargo cache path
+if dependencies should persist between containers. Do not make shared
+toolchains writable or run ordinary projects as root.
 
-From the repository root:
+## Validation
+
+From the repository root, build the image and run the validation script:
 
 ```sh
+docker buildx build --load \
+  --file images/embedded-rust-dev/Dockerfile \
+  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
+  --tag embedded-rust-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
   embedded-rust-dev:local bash /repo/scripts/validate-embedded-rust.sh
 ```
 
 Validation executes two native CRC-8 tests, runs Clippy with warnings denied,
-checks formatting, and produces optimized `no_std` libraries for all four targets.
-It copies fixtures into a temporary writable directory.
+checks formatting, and produces optimized `no_std` libraries for all four
+targets. It copies fixtures into a temporary writable directory.
 
-Release tag: `embedded-rust-dev/v1.0.0-rust1.100.1`. Use **Publish images**;
-`latest` moves only with manual promotion. See
-[contributing](../../CONTRIBUTING.md) and
-[third-party notices](../../THIRD_PARTY_NOTICES.md).
+## Versioning and references
+
+The configured image version is recorded in [version](version). Release tag:
+`embedded-rust-dev/v1.0.0-rust1.100.1`. Use the shared **Publish images**
+workflow; `latest` moves only with manual promotion. See the root
+[README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
+[third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.
 
 Official references: [Embedded Rust installation](https://docs.rust-embedded.org/book/intro/install.html),
 [rustup targets](https://rust-lang.github.io/rustup/cross-compilation.html),
