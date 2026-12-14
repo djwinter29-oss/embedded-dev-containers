@@ -12,6 +12,8 @@ deduplicate a short package list.
 - `tests/` contains smoke fixtures for all six images and the CI selector tests.
 - `.github/` contains the shared build action, validation and publishing
   workflows, and Dependabot configuration.
+- [`docs/GITHUB-ACTIONS.md`](docs/GITHUB-ACTIONS.md) describes the workflow
+  triggers, shared build action, and image-selection behavior.
 - `docs/` contains third-party notices.
 
 The six supported images are listed in the [README image table](README.md#images).
