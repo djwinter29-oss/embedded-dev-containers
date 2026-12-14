@@ -1,7 +1,9 @@
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location(
     "ci_images", Path(__file__).resolve().parents[1] / "scripts" / "ci-images.py"
@@ -32,6 +34,31 @@ class ImageSelectionTests(unittest.TestCase):
             ".github/actions/build-image/README.md",
         ]), [])
         self.assertEqual(ci.matrix_for([]), {"include": []})
+
+    def test_release_skips_when_only_version_or_other_images_changed(self):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=ci.ROOT, check=True, capture_output=True)
+
+        def commit(path, text):
+            file = ci.ROOT / path
+            file.write_text(text)
+            git("add", path)
+            git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "x")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ci, "ROOT", Path(tmp)):
+            git("init", "-q")
+            (Path(tmp) / "images/pico-dev").mkdir(parents=True)
+            (Path(tmp) / "images/stm32-dev").mkdir(parents=True)
+            commit("images/pico-dev/version", "1.0.0")
+            git("tag", "pico-dev/v1.0.0")
+            self.assertTrue(ci.release_changed("pico-dev", "pico-dev/v1.0.0"))
+            commit("images/stm32-dev/Dockerfile", "a")
+            commit("images/pico-dev/version", "1.0.1")
+            git("tag", "pico-dev/v1.0.1")
+            self.assertFalse(ci.release_changed("pico-dev", "pico-dev/v1.0.1"))
+            commit("images/pico-dev/Dockerfile", "b")
+            git("tag", "pico-dev/v1.0.2")
+            self.assertTrue(ci.release_changed("pico-dev", "pico-dev/v1.0.2"))
 
     def test_each_selected_image_gets_two_native_platforms(self):
         rows = ci.matrix_for(["embedded-rust-dev"])["include"]

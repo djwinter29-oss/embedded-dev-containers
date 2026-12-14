@@ -42,6 +42,7 @@ jobs:
       image: ${{ steps.verify.outputs.image }}
       latest: ${{ steps.verify.outputs.latest }}
       name: ${{ steps.select.outputs.name }}
+      changed: ${{ steps.changed.outputs.changed }}
     steps:
       - name: Select a release tag, never an arbitrary branch
         id: select
@@ -81,9 +82,22 @@ jobs:
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           python3 scripts/ci-images.py metadata "$IMAGE_NAME"
           echo "latest=$PROMOTE_LATEST" >> "$GITHUB_OUTPUT"
+      - name: Skip release events with no image changes since the previous tag
+        id: changed
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          IMAGE_NAME: ${{ steps.select.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            python3 scripts/ci-images.py release-changed "$IMAGE_NAME" "$RELEASE_TAG"
+          fi
 
   publish-platform:
     needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
     environment: ghcr-release
     permissions:
       contents: read
@@ -134,6 +148,7 @@ jobs:
 
   publish-manifest:
     needs: [prepare, publish-platform]
+    if: needs.prepare.outputs.changed == 'true'
     environment: ghcr-release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
