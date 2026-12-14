@@ -59,6 +59,20 @@ def affected_images(paths):
     ]
 
 
+def release_changed(image, tag):
+    previous = subprocess.run(
+        ["git", "describe", "--tags", "--abbrev=0", "--match", f"{image}/v*", f"{tag}^"],
+        cwd=ROOT, text=True, capture_output=True,
+    )
+    if previous.returncode != 0:
+        return True
+    changed = subprocess.check_output(
+        ["git", "diff", "--name-only", "-z", previous.stdout.strip(), tag], cwd=ROOT, text=True
+    )
+    paths = [path for path in changed.split("\0") if path and path != f"images/{image}/version"]
+    return image in affected_images(paths)
+
+
 def matrix_for(names):
     return {
         "include": [
@@ -83,6 +97,9 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     metadata = commands.add_parser("metadata")
     metadata.add_argument("image", choices=SUFFIXES)
+    release = commands.add_parser("release-changed")
+    release.add_argument("image", choices=SUFFIXES)
+    release.add_argument("tag")
     commands.add_parser("matrix")
     args = parser.parse_args()
     if args.command == "metadata":
@@ -96,6 +113,10 @@ def main():
             "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "script": f"validate-{args.image.removesuffix('-dev')}.sh",
         })
+        return
+
+    if args.command == "release-changed":
+        write_outputs({"changed": str(release_changed(args.image, args.tag)).lower()})
         return
 
     event_name = os.environ["GITHUB_EVENT_NAME"]
