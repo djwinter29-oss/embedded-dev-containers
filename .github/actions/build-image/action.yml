@@ -45,6 +45,8 @@ runs:
         push: false
         tags: ${{ inputs.image-name }}:validation
         no-cache: ${{ inputs.no-cache == 'true' }}
+        secrets: |
+          github_token=${{ github.token }}
         build-args: |
           IMAGE_VERSION=${{ steps.metadata.outputs.version }}
           SOURCE_URL=https://github.com/${{ github.repository }}

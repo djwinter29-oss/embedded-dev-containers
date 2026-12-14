@@ -39,8 +39,11 @@ ARG ESP_RUST_VERSION=1.100.0.0
 ENV RUSTUP_HOME=/opt/rustup \
     CARGO_HOME=/home/developer/.cargo \
     RUSTUP_AUTO_INSTALL=0
+# espup queries the GitHub API; CI passes a short-lived token to avoid anonymous rate limits.
 # hadolint ignore=DL3003,SC2100
-RUN set -eu; \
+RUN --mount=type=secret,id=github_token \
+    set -eu; \
+    if [ -s /run/secrets/github_token ]; then GITHUB_TOKEN=$(cat /run/secrets/github_token); export GITHUB_TOKEN; fi; \
     case "$(uname -m)" in \
         x86_64) triple=x86_64-unknown-linux-gnu; sum=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 ;; \
         aarch64) triple=aarch64-unknown-linux-gnu; sum=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 ;; \
