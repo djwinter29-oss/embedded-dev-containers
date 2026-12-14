@@ -8,9 +8,11 @@ ESP32-family development environment for C with ESP-IDF and embedded Rust.
 2. [Run it with your project](#interactive-development).
 3. [Build firmware](#build-firmware).
 4. [Flash a board](#flash-on-linux).
-5. [Validate the image](#validation).
+5. [Debug over JTAG](#debug-over-jtag).
+6. [Validate the image](#validation).
 
 **More:** [Environment](#environment) ·
+[Debug over JTAG](#debug-over-jtag) ·
 [Limitations](#limitations) ·
 [Versioning and references](#versioning-and-references)
 
@@ -121,6 +123,10 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
+Replace `esp32s3` with the target matching your board from the supported
+targets listed above. Set the target before building; changing it later
+reconfigures the project's build.
+
 For Xtensa Rust builds, use the `esp` toolchain:
 
 ```sh
@@ -147,16 +153,63 @@ docker run --rm -it --init \
   "$IMAGE"
 ```
 
-Inside the container, source the ESP-IDF environment and flash the project:
+Inside the container, source the ESP-IDF environment, flash the project and
+open its serial monitor:
 
 ```sh
 . "$IDF_PATH/export.sh"
-idf.py -p /dev/ttyUSB0 flash
+idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
 Install the board's serial udev rules on the host and ensure the container
-user can access the device. Docker Desktop may need additional USB passthrough
-tooling.
+user can access the device. Press `Ctrl+]` to exit the monitor. Docker Desktop
+may need additional USB passthrough tooling.
+
+## Debug over JTAG
+
+This example uses the built-in USB Serial/JTAG interface on an ESP32-S3 board.
+The project must already be configured for `esp32s3` and built. Find the JTAG
+USB device on the host with `lsusb`, then pass its specific device node to the
+container:
+
+```sh
+IMAGE=ghcr.io/OWNER/esp-idf-dev:VERSION
+JTAG_DEVICE=/dev/bus/usb/001/004
+
+docker run --rm -it --init \
+  --device "$JTAG_DEVICE" \
+  --group-add "$(stat -c '%g' "$JTAG_DEVICE")" \
+  --mount "type=bind,source=$PWD,target=/workspaces/project" \
+  --workdir /workspaces/project \
+  "$IMAGE"
+```
+
+In the container, source ESP-IDF's environment and start OpenOCD with GDB:
+
+```sh
+. "$IDF_PATH/export.sh"
+idf.py openocd gdb
+```
+
+For ESP32-S3, ESP-IDF uses its built-in USB JTAG board configuration by
+default. Other chips and external JTAG adapters may need a different
+OpenOCD configuration and USB device node. See the
+[ESP-IDF 5.5 JTAG debugging guide](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/jtag-debugging/using-debugger.html)
+for adapter setup and configuration options.
+
+For a second configuration example, an ESP32-WROVER-KIT uses its onboard FTDI
+JTAG interface. Build the project for `esp32`, pass the kit's JTAG USB device
+node as `JTAG_DEVICE` in the Docker command above, then start OpenOCD and GDB
+with the kit's board configuration:
+
+```sh
+idf.py --openocd-commands="-f board/esp32-wrover-kit-3.3v.cfg" openocd gdb
+```
+
+That board configuration selects the FTDI interface and ESP32 target. For
+other boards or external adapters, choose a matching board configuration or
+set `--openocd-commands` as described in the
+[ESP-IDF 5.5 ESP32 JTAG guide](https://docs.espressif.com/projects/esp-idf/en/v5.5/api-guides/jtag-debugging/using-debugger.html).
 
 ## Validation
 

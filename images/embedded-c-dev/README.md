@@ -7,10 +7,12 @@ Zephyr.
 
 1. [Pull or build the image](#pull-or-build).
 2. [Run it with your project](#interactive-development).
-3. [Create and run unit tests](#native-tests).
-4. [Validate the image](#validation).
+3. [Cross-compile for Cortex-M](#cross-compiling-for-cortex-m).
+4. [Create and run unit tests](#native-tests).
+5. [Validate the image](#validation).
 
 **More:** [Environment](#environment) ·
+[Cortex-M cross-compilation](#cross-compiling-for-cortex-m) ·
 [Limitations](#limitations) ·
 [Versioning and references](#versioning-and-references)
 
@@ -98,6 +100,25 @@ the host. The default user is `developer` (UID/GID `1000:1000`), without sudo.
 For a different Linux host UID, add
 `--user "$(id -u):$(id -g)" --env HOME=/tmp` to `docker run`. Bundled gems are
 read-only and available to either UID; normal builds do not need root.
+
+## Cross-compiling for Cortex-M
+
+From the repository root inside the container, compile the validation
+fixture as a freestanding Cortex-M3 object:
+
+```sh
+arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -ffreestanding \
+  -Wall -Wextra -Werror \
+  -Itests/embedded-c-smoke/src \
+  -c tests/embedded-c-smoke/src/control.c \
+  -o /tmp/control-arm.o
+```
+
+This produces an object file, not a complete firmware image. For your own
+project, replace the source, include paths and CPU flags as needed. The
+[validation script](../../scripts/validate-embedded-c.sh) uses the same
+compile-only approach; see the
+[fixture source](../../tests/embedded-c-smoke/src/control.c).
 
 ## Native tests
 

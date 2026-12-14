@@ -180,8 +180,20 @@ transport select swd
 source [find target/stm32f4x.cfg]
 ```
 
-For another board, choose the matching interface and target files from the
-installed OpenOCD scripts. List the available files with:
+For a non-F4 example, an STM32F1 board using ST-LINK would use
+`target/stm32f1x.cfg` instead:
+
+```text
+source [find interface/stlink.cfg]
+transport select swd
+source [find target/stm32f1x.cfg]
+```
+
+Choose the interface file for your probe and the target file for your MCU;
+the target configuration is based on the MCU family, not the board name. Keep
+the selected configuration in the project's `openocd.cfg` so it is reviewed
+and maintained alongside the firmware. List the configurations installed in
+the image with:
 
 ```sh
 find /usr/share/openocd/scripts/interface \

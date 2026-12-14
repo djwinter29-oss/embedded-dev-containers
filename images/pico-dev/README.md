@@ -8,10 +8,12 @@ Development environment for Raspberry Pi Pico boards using RP2040 or RP2350.
 2. [Run it with your project](#interactive-development).
 3. [Build a sample application](#build-firmware).
 4. [Flash it to a board](#hardware-access).
-5. [Validate the image](#validation).
+5. [Debug over SWD](#debug-over-swd).
+6. [Validate the image](#validation).
 
 **More:** [Environment](#environment) ·
 [Hardware access](#hardware-access) ·
+[Debug over SWD](#debug-over-swd) ·
 [Limitations](#limitations) ·
 [Versioning and references](#versioning-and-references)
 
@@ -133,6 +135,25 @@ cmake --build build-pico2
 The project must include its Pico SDK CMake setup. The SDK itself is bundled
 and exposed through `PICO_SDK_PATH`.
 
+To build the included smoke project for a Pico 2 (RP2350), use a separate
+build directory and select the RP2350 secure Arm platform:
+
+```sh
+IMAGE=pico-dev:local
+
+docker run --rm \
+  --mount "type=bind,source=$PWD,target=/repo" \
+  --workdir /repo \
+  "$IMAGE" bash -c '
+    cmake -S /repo/tests/pico-smoke -B /repo/build/pico2 -G Ninja \
+      -DPICO_BOARD=pico2 -DPICO_PLATFORM=rp2350-arm-s &&
+    cmake --build /repo/build/pico2
+  '
+```
+
+This produces `build/pico2/pico_smoke.uf2` and
+`build/pico2/pico_smoke.elf` on the host.
+
 ## Hardware access
 
 For Linux Docker Engine, put the board in BOOTSEL mode and pass its USB device
@@ -141,6 +162,11 @@ node to Docker. If `lsusb` reports Bus 001 Device 004, use
 the example adds the device's group so the non-root container user can access
 it. USB paths can change when the board resets. `/dev/bus/usb` itself is a
 directory and cannot be passed with `--device`.
+
+For Linux picotool access, install the upstream
+[picotool udev rule](https://github.com/raspberrypi/picotool/blob/master/udev/60-picotool.rules)
+on the host using the project's
+[Linux udev instructions](https://github.com/raspberrypi/picotool/blob/master/BUILDING.md).
 
 Flash and run the sample built above:
 
@@ -156,9 +182,126 @@ docker run --rm --init \
   "$IMAGE" picotool load -x /repo/build/pico/pico_smoke.uf2
 ```
 
-For serial access, also pass the board's device, for example
-`--device /dev/ttyACM0`. Docker Desktop may need additional USB passthrough
-tooling.
+For Pico 2, build the RP2350 smoke project as described in
+[Build firmware](#build-firmware), then use
+`/repo/build/pico2/pico_smoke.uf2` as the `picotool` input.
+
+### Serial access
+
+When the board is running firmware that exposes USB CDC serial, pass its
+serial device node to a separate interactive container. Add the node's group
+so the non-root container user can open it:
+
+```sh
+IMAGE=pico-dev:local
+SERIAL=/dev/ttyACM0
+
+docker run --rm -it --init \
+  --device "$SERIAL" \
+  --group-add "$(stat -c '%g' "$SERIAL")" \
+  --env "SERIAL=$SERIAL" \
+  --mount "type=bind,source=$PWD,target=/workspaces/project" \
+  --workdir /workspaces/project \
+  "$IMAGE"
+```
+
+In the container, open a serial terminal with pySerial. Replace the baud rate
+with the one configured by your firmware:
+
+```sh
+python3 -m serial.tools.miniterm "$SERIAL" 115200
+```
+
+Press `Ctrl+]` to exit miniterm.
+
+The included Pico smoke project only blinks the LED; it does not print serial
+output. To try the monitor with a USB-CDC application, see Raspberry Pi's
+[hello_usb example](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb),
+which enables USB stdio and periodically prints a message.
+
+The device name can change when the board reconnects. Docker Desktop may need
+additional USB passthrough tooling.
+
+## Debug over SWD
+
+The image includes Raspberry Pi's OpenOCD fork. This example uses a Raspberry
+Pi Debug Probe (CMSIS-DAP); connect its SWDIO, SWCLK and GND pins to the target,
+and power the target board. See the
+[Debug Probe guide](https://www.raspberrypi.com/documentation/microcontrollers/debug-probe.html)
+for the wiring and probe setup.
+
+On Linux, set `PROBE` to the HID device node for the Debug Probe (for example,
+`/dev/hidraw0`). To identify the node, compare this host output before and
+after connecting the probe, then inspect the candidate's vendor and product
+IDs:
+
+```sh
+ls -l /dev/hidraw*
+udevadm info --query=property --name=/dev/hidraw0
+```
+
+Match `ID_VENDOR_ID` and `ID_MODEL_ID` in the output to the Debug Probe. Install
+the probe's host udev rules if needed, then start a named container with the
+probe and project passed through:
+
+```sh
+IMAGE=pico-dev:local
+PROBE=/dev/hidraw0
+
+docker run --rm -it --init --name pico-debug \
+  --device "$PROBE" \
+  --group-add "$(stat -c '%g' "$PROBE")" \
+  --mount "type=bind,source=$PWD,target=/workspaces/project" \
+  --workdir /workspaces/project \
+  "$IMAGE"
+```
+
+Build the smoke project for the same MCU as the connected board. Use the
+matching OpenOCD target and ELF path from this table:
+
+| Board | OpenOCD target | GDB ELF |
+| --- | --- | --- |
+| Pico (RP2040) | `target/rp2040.cfg` | `build/pico/pico_smoke.elf` |
+| Pico 2 (RP2350) | `target/rp2350.cfg` | `build/pico2/pico_smoke.elf` |
+
+In the container, start OpenOCD using the target config for your board. For
+example, use `TARGET=rp2040` for Pico or `TARGET=rp2350` for Pico 2:
+
+```sh
+TARGET=rp2040
+openocd -f interface/cmsis-dap.cfg -f "target/${TARGET}.cfg"
+```
+
+Leave OpenOCD running. From a second host terminal, start GDB in the same
+container, using the ELF that matches the connected board. For Pico:
+
+```sh
+docker exec -it pico-debug \
+  gdb-multiarch /workspaces/project/build/pico/pico_smoke.elf
+```
+
+For Pico 2, use the RP2350 build instead:
+
+```sh
+docker exec -it pico-debug \
+  gdb-multiarch /workspaces/project/build/pico2/pico_smoke.elf
+```
+
+At the GDB prompt, connect, halt, program and run the target:
+
+```text
+target extended-remote localhost:3333
+monitor reset halt
+load
+continue
+```
+
+For your own project, replace the ELF path with its build output. OpenOCD's
+interface and target configs must match your probe and MCU; the server's GDB
+port is 3333 by default. Exit the GDB session, stop OpenOCD with Ctrl+C, then
+exit the container. See the
+[OpenOCD User's Guide](https://openocd.org/doc/html/) for other probes and
+target configurations.
 
 ## Validation
 

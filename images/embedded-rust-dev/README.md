@@ -106,6 +106,10 @@ cargo fmt --all -- --check
 cargo build --locked --release --target thumbv7em-none-eabihf
 ```
 
+For a minimal, dependency-free `no_std` library example, see the repository's
+[embedded Rust smoke crate](../../tests/embedded-rust-smoke/). The validation
+script builds it for all four installed bare-metal targets.
+
 Initial external crate fetches need network access. Commit `Cargo.lock` and
 use `--locked` for reproducibility; use `--offline` after fetching or with
 vendored dependencies. The included smoke fixture has no external crates and
