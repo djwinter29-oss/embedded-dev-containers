@@ -95,4 +95,4 @@ source mount.
 Release tag: `embedded-c-dev/v1.0.0-gcc15-ceedling1.2.3`. Use the shared **Publish
 images** workflow; only manual promotion updates this package's `latest`.
 See [contributing](../../CONTRIBUTING.md) and
-[third-party notices](../../THIRD_PARTY_NOTICES.md) before publishing.
+[third-party notices](../../docs/THIRD-PARTY-NOTICES.md) before publishing.

@@ -97,7 +97,7 @@ It copies fixtures into a temporary writable directory.
 Release tag: `embedded-rust-dev/v1.0.0-rust1.100.1`. Use **Publish images**;
 `latest` moves only with manual promotion. See
 [contributing](../../CONTRIBUTING.md) and
-[third-party notices](../../THIRD_PARTY_NOTICES.md).
+[third-party notices](../../docs/THIRD-PARTY-NOTICES.md).
 
 Official references: [Embedded Rust installation](https://docs.rust-embedded.org/book/intro/install.html),
 [rustup targets](https://rust-lang.github.io/rustup/cross-compilation.html),
