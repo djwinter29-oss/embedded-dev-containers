@@ -117,9 +117,11 @@ WORKDIR /workspaces
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="pico-dev" \
-      org.opencontainers.image.description="Raspberry Pi Pico (RP2040/RP2350) development with Pico SDK, Arm GNU, picotool, OpenOCD, Rust, Ceedling and pytest" \
+      org.opencontainers.image.description="Raspberry Pi Pico (RP2040/RP2350) development with Pico SDK, Arm GNU, picotool, OpenOCD, Rust, Ceedling and pytest. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/pico-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/pico-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

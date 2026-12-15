@@ -21,6 +21,9 @@
 - Update directly related documentation when behavior, prerequisites, or
   supported tools change. Match examples to commands and versions that the
   image actually provides.
+- Keep READMEs free of concrete tool/release versions and fixed image counts.
+  Link to Dockerfiles, lock files and workflow pins; use release placeholders
+  and unversioned upstream documentation links instead of duplicating pins.
 - Preserve the non-root `developer` user, multi-platform support
   (`linux/amd64` and `linux/arm64`), and each image's independent dependencies.
 - Prefer pinned releases, source commits, and verified checksums for standalone

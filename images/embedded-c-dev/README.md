@@ -20,17 +20,16 @@ Zephyr.
 
 ### Pull a published image
 
-After a stable release has been published:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.2.3  # Example: choose an available repository release.
-IMAGE="ghcr.io/$OWNER/embedded-c-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/embedded-c-dev:dev
 ```
 
-Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev)
-for available tags. Forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -47,19 +46,10 @@ docker buildx build --load \
 
 ### Versions and reproducibility
 
-| Component | Selected version or policy |
-| --- | --- |
-| OS | Ubuntu 26.04, digest-pinned base |
-| Ceedling | 1.2.3 |
-| Unity / CMock | 2.7.2 / 2.7.2, bundled with Ceedling |
-| Bundler | 2.6.9 |
-| Ruby | Ubuntu package; exact version recorded in `/opt/os-packages.txt` |
-| Host GCC/G++ | 15 series; GCC major checked at build time |
-| GNU Arm, CMake, Ninja, cppcheck, `gdb-multiarch` | Ubuntu packages; security updates follow Ubuntu |
-
-The validated ARM64 build has host GCC 15.2.0, GNU Arm GCC 14.2.1, Ruby 3.3.8,
-CMake 4.2.3 and Ninja 1.13.2. OS security updates can change package versions.
+The [Dockerfile](Dockerfile) declares the base image, host compiler, Ceedling
+and Bundler pins. Unity and CMock are bundled with Ceedling.
 [Gemfile.lock](Gemfile.lock) freezes transitive Ruby versions and gem checksums.
+Other build tools come from Ubuntu packages and can change with security updates.
 Installed gem and OS package inventories are in `/opt/ruby-packages.txt` and
 `/opt/os-packages.txt`. Pin the published image digest when exact OS tool
 versions matter.
@@ -69,9 +59,14 @@ each architecture. It does not contain Zephyr, west, Rust or ESP-IDF.
 
 ### Included tools
 
-- Host GCC/G++, CMake, Ninja, cppcheck and `gdb-multiarch`.
-- GNU Arm cross-compiler for freestanding C.
-- Ceedling with Unity and CMock for native unit tests.
+| Component | Purpose |
+| --- | --- |
+| Host GCC/G++ | Native C/C++ compilation |
+| GNU Arm cross-compiler | Freestanding C cross-compilation for Arm targets |
+| CMake and Ninja | Build configuration and compilation |
+| Ceedling, Unity and CMock | Native C unit testing and mock generation |
+| cppcheck | C/C++ static analysis |
+| `gdb-multiarch` | Debugging tools for supported architectures |
 
 ## Limitations
 
@@ -87,7 +82,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your project directory:
 
 ```sh
-IMAGE=embedded-c-dev:local
+IMAGE=ghcr.io/djwinter29-oss/embedded-c-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/app" \
@@ -159,14 +154,14 @@ docker run --rm --init \
 ```
 
 Validation checks the tools, executes two Unity tests using generated CMock
-expectations, runs a C++17 executable, and compiles freestanding C for Cortex-M3.
+expectations, runs a C++ smoke executable, and compiles freestanding C for Cortex-M3.
 It copies fixtures into a temporary writable directory rather than modifying
 the source mount.
 
 ## Versioning and references
 
-This image shares the repository release version: `v1.2.3` publishes it as
-`embedded-c-dev:1.2.3` alongside all other images. Only explicit promotion
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. Only explicit promotion
 updates `latest`. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.

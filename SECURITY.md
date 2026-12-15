@@ -22,7 +22,7 @@ Non-sensitive dependency update requests can be public.
 ## Update policy
 
 The intended security maintenance target is the newest stable repository-wide
-release, covering all [six images](README.md#images). Historical
+release, covering [all images](README.md#images). Historical
 version tags/digests are for reproducibility, not a promise of backported fixes.
 This community-maintained project provides no response-time or patch-time SLA.
 

@@ -82,13 +82,35 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(release["image"], f"ghcr.io/owner/{name}")
                 self.assertEqual(development["version"], f"dev-{revision[:12]}")
 
+    def test_documentation_annotations_enforce_image_commit_and_ghcr_limit(self):
+        revision = "a" * 40
+        url = f"https://github.com/owner/repo/blob/{revision}/images/pico-dev/README.md"
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/repo"}):
+            valid = {
+                "org.opencontainers.image.description": url.ljust(512),
+                "org.opencontainers.image.documentation": url,
+            }
+            self.assertEqual(ci.image_annotations("pico-dev", revision, valid), valid)
+            for key, value in (
+                ("org.opencontainers.image.description", url.ljust(513)),
+                ("org.opencontainers.image.description", "No image guide"),
+                ("org.opencontainers.image.description", url + "\nUnexpected line"),
+                ("org.opencontainers.image.documentation", "https://github.com/owner/repo"),
+                ("org.opencontainers.image.documentation", url.replace("pico-dev", "stm32-dev")),
+                ("org.opencontainers.image.documentation", url.replace(revision, "main")),
+            ):
+                with self.subTest(field=key, value=value), self.assertRaises(ValueError):
+                    ci.image_annotations("pico-dev", revision, {**valid, key: value})
+
 
 class PublicationTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.enterContext(chdir(temporary.name))
-        self.enterContext(mock.patch.dict(os.environ, {"GITHUB_REPOSITORY_OWNER": "OWNER"}))
+        self.enterContext(mock.patch.dict(os.environ, {
+            "GITHUB_REPOSITORY_OWNER": "OWNER", "GITHUB_REPOSITORY": "OWNER/repo",
+        }))
         self.directory = Path("digests")
         self.directory.mkdir()
         self.revision = "a" * 40
@@ -105,8 +127,19 @@ class PublicationTests(unittest.TestCase):
                 record = {
                     "image": f"ghcr.io/owner/{name}", "architecture": architecture,
                     "version": "1.2.3", "revision": self.revision, "digest": digest,
+                    "annotations": self.annotations_for(name),
                 }
                 (self.directory / f"{name}-{architecture}.json").write_text(json.dumps(record))
+
+    def annotations_for(self, name):
+        url = f"https://github.com/OWNER/repo/blob/{self.revision}/images/{name}/README.md"
+        return {
+            "org.opencontainers.image.description": f"{name}. README: {url}",
+            "org.opencontainers.image.documentation": url,
+        }
+
+    def index_for(self, name):
+        return {**self.index, "annotations": self.annotations_for(name)}
 
     def test_missing_or_mismatched_candidate_prevents_publication(self):
         path = self.directory / "zephyr-dev-amd64.json"
@@ -138,16 +171,17 @@ class PublicationTests(unittest.TestCase):
     def test_publish_uses_exact_validated_digests_and_records_all_images(self):
         digest = "sha256:" + "3" * 64
         with mock.patch.object(ci, "registry_manifest", side_effect=[
-            *([None] * 6), *([(digest, self.index)] * 6),
+            *([None] * 6), *((digest, self.index_for(name)) for name in ci.IMAGES),
         ]), mock.patch.object(ci.subprocess, "run") as docker, redirect_stdout(io.StringIO()):
             ci.publish_release("v1.2.3", self.revision, self.directory)
         self.assertEqual(docker.call_count, 6)
         for call, name in zip(docker.call_args_list, ci.IMAGES):
             image = f"ghcr.io/owner/{name}"
-            self.assertEqual(call.args[0], [
-                "docker", "buildx", "imagetools", "create", "--tag", f"{image}:1.2.3",
-                *(f"{image}@{value}" for value in self.platforms.values()),
-            ])
+            expected = ["docker", "buildx", "imagetools", "create", "--tag", f"{image}:1.2.3"]
+            for key, value in self.annotations_for(name).items():
+                expected.extend(["--annotation", f"index:{key}={value}"])
+            expected.extend(f"{image}@{value}" for value in self.platforms.values())
+            self.assertEqual(call.args[0], expected)
         manifest = json.loads(Path("release-manifest.json").read_text())
         self.assertEqual(manifest["version"], "1.2.3")
         self.assertEqual(manifest["revision"], self.revision)
@@ -157,16 +191,16 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(record["platforms"], self.platforms)
 
     def test_identical_existing_manifests_allow_failed_job_retry(self):
-        with mock.patch.object(ci, "registry_manifest", return_value=(
-            "sha256:" + "3" * 64, self.index
+        with mock.patch.object(ci, "registry_manifest", side_effect=lambda image, version: (
+            "sha256:" + "3" * 64, self.index_for(image.rsplit("/", 1)[1])
         )), mock.patch.object(ci.subprocess, "run") as docker, redirect_stdout(io.StringIO()):
             ci.publish_release("v1.2.3", self.revision, self.directory)
             docker.assert_not_called()
 
     def test_latest_is_promoted_only_after_all_versions_are_verified(self):
         digest = "sha256:" + "3" * 64
-        with mock.patch.object(ci, "registry_manifest", return_value=(
-            digest, self.index
+        with mock.patch.object(ci, "registry_manifest", side_effect=lambda image, version: (
+            digest, self.index_for(image.rsplit("/", 1)[1])
         )), mock.patch.object(ci.subprocess, "run") as docker, redirect_stdout(io.StringIO()):
             ci.publish_release("v1.2.3", self.revision, self.directory, promote_latest=True)
         self.assertEqual(docker.call_count, 6)
@@ -182,6 +216,24 @@ class PublicationTests(unittest.TestCase):
                 ci.publish_release("v1.2.3", self.revision, self.directory, promote_latest=True)
             self.assertEqual(docker.call_count, 1)
             self.assertNotIn("latest", " ".join(docker.call_args.args[0]))
+
+    def test_existing_index_without_documentation_is_not_accepted_as_identical(self):
+        with mock.patch.object(ci, "registry_manifest", return_value=(
+            "sha256:" + "3" * 64, self.index
+        )), mock.patch.object(ci.subprocess, "run") as docker:
+            with self.assertRaisesRegex(ValueError, "already exists with different images"):
+                ci.publish_release("v1.2.3", self.revision, self.directory)
+            docker.assert_not_called()
+
+    def test_platform_description_disagreement_prevents_publication(self):
+        path = self.directory / "zephyr-dev-arm64.json"
+        record = json.loads(path.read_text())
+        record["annotations"]["org.opencontainers.image.description"] += " Extra text."
+        path.write_text(json.dumps(record))
+        with mock.patch.object(ci, "registry_manifest") as registry:
+            with self.assertRaisesRegex(ValueError, "platform documentation annotations disagree"):
+                ci.publish_release("v1.2.3", self.revision, self.directory)
+            registry.assert_not_called()
 
     def test_only_registry_404_is_treated_as_missing(self):
         for status in (401, 403, 404, 429, 500):

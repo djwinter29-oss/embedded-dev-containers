@@ -9,7 +9,7 @@ This guide describes the repository's automation. See
 | --- | --- | --- |
 | [Validate images](../.github/workflows/validate.yml) | Pull requests, pushes to `main`, manual dispatch, weekly schedule | Run static checks and build/test affected images. Does not publish packages. |
 | [Publish dev images](../.github/workflows/publish-dev.yml) | Changes to image inputs on `main`, or manual dispatch on `main` | Build and validate development images, then publish immutable commit tags and the moving `dev` tag. |
-| [Publish images](../.github/workflows/publish.yml) | Push `vMAJOR.MINOR.PATCH`, or manual dispatch with an existing root release tag | Build/test all six images on both platforms, stage candidates, then approve one shared-version release. |
+| [Publish images](../.github/workflows/publish.yml) | Push `vMAJOR.MINOR.PATCH`, or manual dispatch with an existing root release tag | Build/test all images on both platforms, stage candidates, then approve one shared-version release. |
 
 The workflows use the shared
 [build-image composite action](../.github/actions/build-image/action.yml).
@@ -59,18 +59,18 @@ first**. GitHub Release publication no longer triggers builds.
 ### Build, stage, approve, publish
 
 1. **Prepare:** validate the stable `vMAJOR.MINOR.PATCH` format and require the
-   tagged commit to be on the default branch. Generate the complete six-image,
-   two-architecture matrix. No changed-path filtering applies to releases.
-2. **Stage:** twelve native jobs rebuild without BuildKit layer caching and run
+   tagged commit to be on the default branch. Generate the complete matrix of
+   registered images on both architectures. No changed-path filtering applies to releases.
+2. **Stage:** native platform jobs rebuild without BuildKit layer caching and run
    their image validators. After each passes, push its exact local image to
    `candidate-<run-id>-<attempt>-<arch>` in GHCR. Package writes at this stage
    happen before approval; no stable tags are created.
 3. **Record:** each staging job uploads a small JSON artifact with its image,
    architecture, version, source commit and registry digest, retained for 30 days.
-4. **Approve:** after all twelve staging jobs pass, approve the single
+4. **Approve:** after all staging jobs pass, approve the single
    `publish-release` deployment in `ghcr-release` using **Review deployments**.
    The environment must have required reviewers configured to enforce approval.
-5. **Publish:** verify all digest records and preflight all six version tags.
+5. **Publish:** verify all digest records and preflight every image's version tag.
    Existing tags must contain the exact same platform digests (for failed-job
    retries), otherwise publishing fails. Create each multi-platform `1.2.3`
    tag from its recorded digests and verify both platforms.
@@ -87,7 +87,7 @@ change rebuilds; pull by digest for an identical artifact.
 - Releases share one concurrency group. Wait for the current release to finish
   before starting another: GitHub retains only one running and one pending run
   and replaces older pending runs.
-- GHCR publication is not atomic across six packages. Re-run failed jobs only
+- GHCR publication is not atomic across packages. Re-run failed jobs only
   to reuse candidate digest records. Do not overwrite conflicting version tags;
   use a new version if rebuilding produces different digests.
 - If only GitHub Release creation failed, download `release-summary` and finish
@@ -95,7 +95,7 @@ change rebuilds; pull by digest for an identical artifact.
 - To recover a missing automatic run, use **Actions > Publish images > Run
   workflow**, select `main`, and enter the existing root tag. This rebuilds all
   images; avoid dispatching a tag whose run is already active or successful.
-- Manual dispatch can optionally promote all six `latest` tags after every
+- Manual dispatch can optionally promote every image's `latest` tag after every
   versioned manifest is verified. Tag-push releases leave `latest` unchanged.
 - Only the final job receives contents-write permission to create a GitHub
   Release. Staging and final publishing jobs receive package-write permission;
@@ -120,6 +120,26 @@ root, and runs the validator with the repository mounted read-only.
 The action produces `<image>:validation` and exposes its version and lowercase
 GHCR image name. It does not publish. Build-only credentials use BuildKit secrets.
 Source revision and timestamp labels remain after tool installation layers.
+
+## Per-image documentation in GHCR
+
+GHCR does not provide a supported per-package README override for images in a
+monorepo; its rendered README may still come from the linked repository root.
+Each image instead includes its own README URL in the plain-text
+`org.opencontainers.image.description` and in OCI
+`org.opencontainers.image.documentation` metadata. Dev and release publishing
+copy these fields into multi-platform index annotations, which GHCR uses for
+the package description. Descriptions are validated against GHCR's
+512-character limit.
+
+CI pins these URLs to the image's source commit, so the guide matches the
+published version. Local builds default `DOCUMENTATION_REF` to `main`; pass a
+commit SHA as that build argument to pin local documentation too. The
+`org.opencontainers.image.source` label remains the repository URL to preserve
+package association and access permissions. Existing published versions are
+not rewritten; the metadata takes effect on subsequent publications.
+
+See [GitHub's container metadata documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#labelling-container-images).
 
 ## Image selection and workflow changes
 

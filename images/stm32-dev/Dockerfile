@@ -90,9 +90,11 @@ WORKDIR /workspaces
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="stm32-dev" \
-      org.opencontainers.image.description="STM32 development with Arm GNU, OpenOCD, ST-LINK tools, gdb-multiarch, Rust, Ceedling and pytest" \
+      org.opencontainers.image.description="STM32 development with Arm GNU, OpenOCD, ST-LINK tools, gdb-multiarch, Rust, Ceedling and pytest. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/stm32-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/stm32-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

@@ -34,9 +34,11 @@ WORKDIR /workspaces
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="embedded-rust-dev" \
-      org.opencontainers.image.description="Embedded Rust development with Cortex-M/RISC-V targets, Clippy, rustfmt and LLVM tools" \
+      org.opencontainers.image.description="Embedded Rust development with Cortex-M/RISC-V targets, Clippy, rustfmt and LLVM tools. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-rust-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-rust-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

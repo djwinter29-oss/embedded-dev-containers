@@ -42,9 +42,11 @@ WORKDIR /workspaces
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="embedded-c-dev" \
-      org.opencontainers.image.description="Portable embedded C/C++ development with Ceedling, Unity, CMock and GNU Arm tools" \
+      org.opencontainers.image.description="Portable embedded C/C++ development with Ceedling, Unity, CMock and GNU Arm tools. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-c-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-c-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \
