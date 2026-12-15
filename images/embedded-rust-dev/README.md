@@ -173,6 +173,11 @@ explicit promotion. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.
 
+To update Rust toolchains or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools)
+for Python locks and [CONTRIBUTING.md: Rust toolchain](../../CONTRIBUTING.md#rust-toolchain)
+for Rust version updates.
+
 Official references: [Embedded Rust installation](https://docs.rust-embedded.org/book/intro/install.html),
 [rustup targets](https://rust-lang.github.io/rustup/cross-compilation.html),
 [official Rust Docker images](https://hub.docker.com/_/rust).

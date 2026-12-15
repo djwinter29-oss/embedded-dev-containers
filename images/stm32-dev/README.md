@@ -282,6 +282,12 @@ Container tags omit the repository tag's leading `v`. See the root
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
 details.
 
+To update Arm GNU, OpenOCD, ST-LINK or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools).
+Checksum-verified Arm GNU archive is listed in
+[tools-sha256.sum](tools-sha256.sum); verify the new upstream release against
+official channels before updating `tools-sha256.sum` and the Dockerfile.
+
 - [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads)
 - [OpenOCD User's Guide](https://openocd.org/doc/html/)
 - [ST-LINK tools](https://github.com/stlink-org/stlink)

@@ -316,6 +316,9 @@ Container tags omit the repository tag's leading `v`. See the root
 [contributing](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution details.
 
+To update Zephyr's Python dependencies, see
+[CONTRIBUTING.md: Zephyr Python dependencies](../../CONTRIBUTING.md#zephyr-python-dependencies).
+
 - [Zephyr getting started](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
 - [SDK installation and compatibility](https://docs.zephyrproject.org/latest/develop/toolchains/zephyr_sdk.html)
 - [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html)

@@ -87,6 +87,10 @@ GHCR configuration, see
 
 ## Validation and maintenance
 
+For dependency and version updates, refer to [CONTRIBUTING.md](CONTRIBUTING.md#dependency-updates)
+for procedures to regenerate Python locks, checksums, and validate on both
+architectures.
+
 Run the image-specific validation command in its guide. CI runs validation on
 both native architectures; a README example alone does not imply a remote CI
 success.

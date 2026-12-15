@@ -265,5 +265,11 @@ Container tags omit the repository tag's leading `v`. See the root
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
 details.
 
+To update ESP-IDF, Espressif toolchains, Rust targets or Python dependencies,
+see [CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools).
+Checksum-verified espup archives are listed in
+[tools-sha256.sum](tools-sha256.sum); verify new upstream releases through
+official channels before updating `tools-sha256.sum` and the Dockerfile.
+
 - [ESP-IDF documentation](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/index.html)
 - [ESP-IDF build system](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/build-system.html)

@@ -193,3 +193,8 @@ Container tags omit the repository tag's leading `v`. Only explicit promotion
 updates `latest`. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.
+
+To update Ceedling/Ruby or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools)
+for Python locks and [CONTRIBUTING.md: C/C++ dependencies](../../CONTRIBUTING.md#cc-dependencies)
+for Ruby/Ceedling updates.

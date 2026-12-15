@@ -350,5 +350,11 @@ Container tags omit the repository tag's leading `v`. See the root
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
 details.
 
+To update Arm GNU, picotool, OpenOCD or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools).
+Checksum-verified tool archives are listed in
+[tools-sha256.sum](tools-sha256.sum); verify new upstream releases against
+official channels before updating `tools-sha256.sum` and the Dockerfile.
+
 - [Pico SDK documentation](https://www.raspberrypi.com/documentation/microcontrollers/c_sdk.html)
 - [picotool](https://github.com/raspberrypi/picotool)
