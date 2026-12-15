@@ -17,17 +17,16 @@ Embedded Rust development with native tests and bare-metal cross-compilation.
 
 ### Pull a published image
 
-After a stable release has been published:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.0.0-rust1.100.1
-IMAGE="ghcr.io/$OWNER/embedded-rust-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/embedded-rust-dev:dev
 ```
 
-Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev)
-for available tags. Forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -36,7 +35,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/embedded-rust-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag embedded-rust-dev:local .
 ```
 
@@ -44,20 +43,14 @@ docker buildx build --load \
 
 ### Versions and reproducibility
 
-| Component | Selected version or policy |
-| --- | --- |
-| Base | Official `rust:1.100.1-slim-bookworm`, multi-platform digest pinned |
-| rustc / Cargo | 1.100.1 / 1.100.1 |
-| Clippy / rustfmt | Components from the same pinned toolchain |
-| LLVM tools | `llvm-tools` component from the same pinned toolchain |
-| Host compiler, GDB, OpenSSL development headers, pkg-config | Debian 12 packages; security updates follow Debian |
+The [Dockerfile](Dockerfile) declares the digest-pinned official Rust base
+image and toolchain components. Host build and debugging tools come from
+Debian packages and can change with security updates.
 
-Installed bare-metal targets:
-
-- `thumbv6m-none-eabi`: Cortex-M0/M0+/M1.
-- `thumbv7m-none-eabi`: Cortex-M3.
-- `thumbv7em-none-eabihf`: Cortex-M4F/M7F with hardware floating point.
-- `riscv32imac-unknown-none-elf`: RV32IMAC.
+Python development tools are version- and hash-locked in
+[requirements.lock](requirements.lock), with direct pins in
+[requirements.in](requirements.in). They run from `/opt/venv`, which is on `PATH`
+in shells and CI. The installed Python inventory is `/opt/python-packages.txt`.
 
 Toolchains are shared read-only under `/usr/local/rustup`; normal Cargo
 caches belong to the `developer` user, not root. Rustup verifies downloaded
@@ -66,6 +59,35 @@ and OS inventories are in `/opt/rust-toolchain.txt` and `/opt/os-packages.txt`.
 
 The image supports **linux/amd64** and **linux/arm64**, with native CI jobs for
 each architecture. Examples use a POSIX shell; on Windows, run them in WSL2.
+
+### Included tools
+
+| Component | Purpose |
+| --- | --- |
+| Rust and Cargo | Native builds/tests and bare-metal Cortex-M/RISC-V cross-compilation |
+| Clippy | Rust linting |
+| rustfmt | Rust code formatting |
+| LLVM tools | Binary inspection |
+| Host C/C++ compiler, pkg-config and OpenSSL development headers | Building native project dependencies |
+| `gdb-multiarch` | Debugging tools for supported architectures |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
+
+Requests and PyYAML type stubs are included. Chromium lives at
+`/opt/ms-playwright`; Firefox, WebKit and desktop browsers are not installed.
+Keep projects with incompatible Python pins in separate virtual environments.
+
+Installed bare-metal targets:
+
+- `thumbv6m-none-eabi`: Cortex-M0/M0+/M1.
+- `thumbv7m-none-eabi`: Cortex-M3.
+- `thumbv7em-none-eabihf`: Cortex-M4F/M7F with hardware floating point.
+- `riscv32imac-unknown-none-elf`: RV32IMAC.
 
 ## Limitations
 
@@ -83,7 +105,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your Rust project directory:
 
 ```sh
-IMAGE=embedded-rust-dev:local
+IMAGE=ghcr.io/djwinter29-oss/embedded-rust-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/app" \
@@ -128,7 +150,7 @@ From the repository root, build the image and run the validation script:
 ```sh
 docker buildx build --load \
   --file images/embedded-rust-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag embedded-rust-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -137,15 +159,24 @@ docker run --rm --init \
 
 Validation executes two native CRC-8 tests, runs Clippy with warnings denied,
 checks formatting, and produces optimized `no_std` libraries for all four
-targets. It copies fixtures into a temporary writable directory.
+targets. Shared checks exercise Python dependency consistency, Ruff, mypy,
+Pyright and pytest coverage; local HTTP/YAML, serial loopback, HID enumeration,
+editable packaging and actual headless Chromium rendering. They do not test
+physical HID/serial access. Rust fixtures are copied into a temporary writable
+directory.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). Release tag:
-`embedded-rust-dev/v1.0.0-rust1.100.1`. Use the shared **Publish images**
-workflow; `latest` moves only with manual promotion. See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. `latest` moves only with
+explicit promotion. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.
+
+To update Rust toolchains or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools)
+for Python locks and [CONTRIBUTING.md: Rust toolchain](../../CONTRIBUTING.md#rust-toolchain)
+for Rust version updates.
 
 Official references: [Embedded Rust installation](https://docs.rust-embedded.org/book/intro/install.html),
 [rustup targets](https://rust-lang.github.io/rustup/cross-compilation.html),

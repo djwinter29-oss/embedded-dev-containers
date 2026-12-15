@@ -1,27 +1,36 @@
 # embedded-dev-containers
 
-Reusable, independently versioned Docker development environments for embedded
-systems. Each image has its own Dockerfile, dependencies and release version;
-there is no shared base image coupling otherwise independent toolchains.
+Reusable Docker development environments for embedded systems. Each image has
+its own Dockerfile and dependencies, with no shared base image. A repository
+release gives all images the same version and source commit.
 
 ## Images
 
-| Image | Configured version | Purpose | Package | Guide |
-| --- | --- | --- | --- | --- |
-| `ghcr.io/OWNER/zephyr-dev` | `1.1.0-zephyr4.5.0-sdk1.0.1` | Zephyr builds, Ztest, FFF and Twister | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/zephyr-dev) | [Zephyr SDK and usage](images/zephyr-dev/README.md) |
-| `ghcr.io/OWNER/pico-dev` | `1.0.0-sdk2.3.0-arm13.3.rel1` | Raspberry Pi Pico SDK, Arm GNU, Rust, picotool, OpenOCD and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev) | [Pico SDK, Rust and tools](images/pico-dev/README.md) |
-| `ghcr.io/OWNER/stm32-dev` | `1.0.0-arm13.3.rel1-rust1.100.1` | STM32 Arm GNU, ST-LINK, OpenOCD, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev) | [Arm GNU, ST-LINK and Rust](images/stm32-dev/README.md) |
-| `ghcr.io/OWNER/esp-idf-dev` | `1.0.0-idf5.5.6-rust1.100.1` | ESP32 ESP-IDF, Xtensa/RISC-V toolchains, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev) | [ESP-IDF and Rust](images/esp-idf-dev/README.md) |
-| `ghcr.io/OWNER/embedded-c-dev` | `1.0.0-gcc15-ceedling1.2.3` | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev) | [C/C++ build and tests](images/embedded-c-dev/README.md) |
-| `ghcr.io/OWNER/embedded-rust-dev` | `1.0.0-rust1.100.1` | Embedded Rust, native tests and Cortex-M/RISC-V cross-compilation | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev) | [Rust host tests and targets](images/embedded-rust-dev/README.md) |
+| Image | Purpose | Package | Guide |
+| --- | --- | --- | --- |
+| `ghcr.io/djwinter29-oss/zephyr-dev` | Zephyr builds, Ztest, FFF and Twister | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/zephyr-dev) | [Zephyr SDK and usage](images/zephyr-dev/README.md) |
+| `ghcr.io/djwinter29-oss/pico-dev` | Raspberry Pi Pico SDK, Arm GNU, Rust, picotool, OpenOCD and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev) | [Pico SDK, Rust and tools](images/pico-dev/README.md) |
+| `ghcr.io/djwinter29-oss/stm32-dev` | STM32 Arm GNU, ST-LINK, OpenOCD, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev) | [Arm GNU, ST-LINK and Rust](images/stm32-dev/README.md) |
+| `ghcr.io/djwinter29-oss/esp-idf-dev` | ESP32 ESP-IDF, Xtensa/RISC-V toolchains, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev) | [ESP-IDF and Rust](images/esp-idf-dev/README.md) |
+| `ghcr.io/djwinter29-oss/embedded-c-dev` | Portable C/C++, Ceedling, Unity, CMock, GNU Arm tools and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev) | [C/C++ build and tests](images/embedded-c-dev/README.md) |
+| `ghcr.io/djwinter29-oss/embedded-rust-dev` | Embedded Rust, native tests, Cortex-M/RISC-V cross-compilation and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev) | [Rust host tests and targets](images/embedded-rust-dev/README.md) |
 
-These images are implemented and independently releasable; publication is
-maintainer-controlled. Adding or changing files does not publish an image. The
-versions above come from each image's `version` file; package pages may show
-development tags until a stable release is published. The GHCR links above open
-this repository's package pages. Set `OWNER` to the lowercase GitHub repository
-owner when pulling a published image; forks publish under their own owner and
-have different package pages.
+These images are implemented and independently buildable; stable publication
+is repository-wide and maintainer-controlled. Toolchain pins live in each
+image's Dockerfile and lock files, not in this guide. Package pages may show
+development or legacy image-specific tags until a unified release is published.
+Examples use this repository's published packages. Forks publish under their
+own lowercase owner; replace `djwinter29-oss` in image references when using a
+fork's packages.
+
+All images include Python linting/type checking, test/coverage tools, serial/HID
+libraries, HTTP/YAML helpers, packaging tools and headless Chromium testing.
+C-capable images also include C/C++ formatting, static analysis and native
+coverage tools. See each image's component table for details.
+
+Package descriptions include a link to the corresponding image README. GHCR
+does not support choosing a separate rendered package README within a monorepo;
+see [per-image documentation metadata](docs/GITHUB-ACTIONS.md#per-image-documentation-in-ghcr).
 
 Each image guide is the source of truth for its environment, build and run
 examples, and image-specific validation. The images target `linux/amd64` and
@@ -33,56 +42,62 @@ WSL2.
 ## Quick start
 
 Choose an image above, then follow its guide for project mounts, run commands,
-and any hardware setup. Check that image's GHCR page for available tags; the
-configured version in the table may not have a stable release yet.
+and any hardware setup. Check that image's GHCR page for available tags.
 
 From your project directory, pull and start a published development image:
 
 ```sh
-OWNER=djwinter29-oss
-IMAGE=zephyr-dev
-TAG=dev
-IMAGE_REF="ghcr.io/$OWNER/$IMAGE:$TAG"
-docker pull "$IMAGE_REF"
+docker pull ghcr.io/djwinter29-oss/zephyr-dev:dev
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/project" \
   --workdir /workspaces/project \
-  "$IMAGE_REF"
+  ghcr.io/djwinter29-oss/zephyr-dev:dev
 ```
 
-Change `IMAGE` and `TAG` to select another image and an available tag from its
+Change the image name and tag to select another image and an available tag from its
 package page. `dev` tracks unreleased builds and can move; use a full version
 tag or digest in production. Image guides cover tool-specific commands,
 hardware access, and host permission details.
 
 ## Versions and releases
 
-The configured version for each image is shown above and stored in
-`images/<image>/version`. A stable release publishes that version and its
-`MAJOR.MINOR.PATCH` alias; both are immutable. `latest` moves only by explicit
-maintainer action.
+Push a repository tag in `vMAJOR.MINOR.PATCH` format to release **all images
+with the same version**, without the leading `v` in container tags.
+The tag is the version source of truth; there are no per-image version files or
+toolchain suffixes for new releases. Both architectures of every image are
+built and validated, then one protected deployment approval publishes all
+multi-platform tags and creates a GitHub Release with their digests.
+Version tags are immutable. `latest` moves only by explicit maintainer action.
 
 | Event | Result |
 | --- | --- |
-| Stable release for `<image>/v<VERSION>` | Publishes the image's versioned tag and SemVer alias |
+| Push `vMAJOR.MINOR.PATCH` | Builds and stages all images, then approval publishes the shared version and one GitHub Release |
 | Push to `main` changing an image | Publishes `dev-<12-char-sha>` and the moving `dev` tag |
 | Pull request matching validation paths | Runs lint for matching paths and validates affected images for build, test, or configuration changes. Root README-only changes do not trigger the workflow |
 | Manual promotion | Moves `latest` to a validated release |
 
-Both native architectures must pass validation before a release or promoted
-`latest` is published. Release-event publishing skips tags with no image-input
-changes since the previous tag; maintainers can dispatch the workflow for a
-validated tag instead. For release steps and GHCR configuration, see
+Unchanged images are rebuilt too. Validated platform images first receive
+run-specific `candidate-*` staging tags; these are not stable release references.
+The shared version guarantees a common source commit, not byte-identical
+rebuilds: OS packages can receive updates. Pin the recorded image digest when
+you need the exact artifact. Existing image-scoped tags remain valid but no
+longer trigger releases. For release steps, partial-publication recovery and
+GHCR configuration, see
 [Contributing: Releases](CONTRIBUTING.md#releases).
 
 ## Validation and maintenance
+
+For dependency and version updates, refer to [CONTRIBUTING.md](CONTRIBUTING.md#dependency-updates)
+for procedures to regenerate Python locks, checksums, and validate on both
+architectures.
 
 Run the image-specific validation command in its guide. CI runs validation on
 both native architectures; a README example alone does not imply a remote CI
 success.
 
-Static checks (install [Hadolint 2.16.1](https://github.com/hadolint/hadolint/releases/tag/v2.16.1)
-and [actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12)):
+Static checks (install [Hadolint](https://github.com/hadolint/hadolint/releases)
+and [actionlint](https://github.com/rhysd/actionlint/releases), using the pins in
+the [validation workflow](.github/workflows/validate.yml)):
 
 ```sh
 hadolint images/*/Dockerfile
@@ -107,6 +122,9 @@ obligations when updating or adding tools, and provide corresponding source
 where required. See [third-party notices](docs/THIRD-PARTY-NOTICES.md).
 
 ## Official references
+
+Upstream links track current documentation. For a pinned image, select upstream
+documentation matching the pins in that release's Dockerfile and lock files.
 
 - [GitHub: publishing Docker images](https://docs.github.com/en/actions/tutorials/publish-packages/publish-docker-images)
 - [GHCR authentication and visibility](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

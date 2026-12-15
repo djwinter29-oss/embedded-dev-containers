@@ -20,17 +20,16 @@ ESP32-family development environment for C with ESP-IDF and embedded Rust.
 
 ### Pull a published image
 
-After a stable release has been published, pull its versioned tag:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.0.0-idf5.5.6-rust1.100.1
-IMAGE="ghcr.io/$OWNER/esp-idf-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/esp-idf-dev:dev
 ```
 
-Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev)
-for available tags. Forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -39,7 +38,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/esp-idf-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/esp-idf-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag esp-idf-dev:local .
 ```
 
@@ -51,7 +50,7 @@ pass it through BuildKit's secret mechanism:
 docker buildx build --load \
   --secret id=github_token,env=GITHUB_TOKEN \
   --file images/esp-idf-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/esp-idf-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag esp-idf-dev:local .
 ```
 
@@ -59,15 +58,11 @@ docker buildx build --load \
 
 ### Versions and reproducibility
 
-| Component | Selected version |
-| --- | --- |
-| OS | Ubuntu 26.04, multi-platform base digest pinned in the Dockerfile |
-| ESP-IDF | 5.5.6 at `/opt/esp-idf` (`IDF_PATH`) |
-| IDF targets | esp32, esp32s2, esp32s3, esp32c3 and esp32c6 |
-| IDF tools | Xtensa/RISC-V GCC, GDB, OpenOCD and esptool installed under `/opt/esp-tools` |
-| Rust | 1.100.1 with RISC-V targets; Xtensa `esp` toolchain 1.100.0.0 via espup 0.19.0 |
-| Ceedling | 1.2.3 |
-| Python tools | pytest, pyserial, pytest-timeout and ruff; version- and hash-locked |
+The [Dockerfile](Dockerfile) declares the base image, ESP-IDF, Rust, espup and
+Ceedling pins. The [Gemfile.lock](Gemfile.lock) records Ruby dependencies.
+ESP-IDF is installed at `/opt/esp-idf` (`IDF_PATH`), with tools under
+`/opt/esp-tools`. Supported IDF targets are esp32, esp32s2, esp32s3, esp32c3
+and esp32c6.
 
 Python package pins are in [requirements.lock](requirements.lock). ESP-IDF
 installs its own Python environment from Espressif's constraint files; those
@@ -83,10 +78,37 @@ run them in WSL2. Hardware access instructions below assume Linux Docker Engine.
 
 ### Included tools
 
-- ESP-IDF and its compiler, debugger, OpenOCD, esptool and Python environment.
-- Rust stable RISC-V toolchains and the Xtensa Rust toolchain installed by
-  espup, plus clippy, rustfmt and llvm-tools.
-- Ceedling and the hash-locked Python test tools.
+| Component | Purpose |
+| --- | --- |
+| ESP-IDF and Xtensa/RISC-V GCC | Firmware SDK, build system and cross-compilation |
+| ESP-IDF Python environment | SDK-specific build and development tools |
+| GDB and OpenOCD | JTAG debugging |
+| esptool | Serial flashing utilities |
+| Rust and Cargo | RISC-V builds and Xtensa builds with the toolchain installed by espup |
+| Clippy, rustfmt and LLVM tools | Rust linting, formatting and binary inspection |
+| Ceedling, Unity and CMock | Native C unit testing and mock generation |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
+
+Common Python tools run from `/opt/venv`; Requests and PyYAML type stubs are
+included. Sourcing ESP-IDF's exporter activates the SDK's separate environment.
+Use `/opt/venv/bin/python3` for common Python libraries in that shell, or use a
+fresh shell for the common tool commands. Keep projects with incompatible
+Python pins in separate virtual environments.
+
+Chromium lives at `/opt/ms-playwright`; Firefox, WebKit and desktop browsers
+are not installed. Use host `gcov` for host GCC output and the matching
+ESP-IDF compiler's `gcov` for firmware coverage. Collecting coverage data from
+firmware requires project/target-specific support; the shared coverage smoke
+test exercises native C only.
 
 ## Limitations
 
@@ -101,7 +123,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your project directory:
 
 ```sh
-IMAGE=ghcr.io/OWNER/esp-idf-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/esp-idf-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/project" \
@@ -142,7 +164,7 @@ Pass the serial device and its group to Docker, then run `idf.py flash` inside
 the container. Replace `/dev/ttyUSB0` if your board uses another port:
 
 ```sh
-IMAGE=ghcr.io/OWNER/esp-idf-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/esp-idf-dev:dev
 DEVICE=/dev/ttyUSB0
 
 docker run --rm -it --init \
@@ -173,7 +195,7 @@ USB device on the host with `lsusb`, then pass its specific device node to the
 container:
 
 ```sh
-IMAGE=ghcr.io/OWNER/esp-idf-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/esp-idf-dev:dev
 JTAG_DEVICE=/dev/bus/usb/001/004
 
 docker run --rm -it --init \
@@ -194,7 +216,7 @@ idf.py openocd gdb
 For ESP32-S3, ESP-IDF uses its built-in USB JTAG board configuration by
 default. Other chips and external JTAG adapters may need a different
 OpenOCD configuration and USB device node. See the
-[ESP-IDF 5.5 JTAG debugging guide](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/jtag-debugging/using-debugger.html)
+[ESP-IDF JTAG debugging guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/jtag-debugging/using-debugger.html)
 for adapter setup and configuration options.
 
 For a second configuration example, an ESP32-WROVER-KIT uses its onboard FTDI
@@ -209,7 +231,7 @@ idf.py --openocd-commands="-f board/esp32-wrover-kit-3.3v.cfg" openocd gdb
 That board configuration selects the FTDI interface and ESP32 target. For
 other boards or external adapters, choose a matching board configuration or
 set `--openocd-commands` as described in the
-[ESP-IDF 5.5 ESP32 JTAG guide](https://docs.espressif.com/projects/esp-idf/en/v5.5/api-guides/jtag-debugging/using-debugger.html).
+[ESP-IDF ESP32 JTAG guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/jtag-debugging/using-debugger.html).
 
 ## Validation
 
@@ -218,7 +240,7 @@ From the repository root, build the image and run the validation script:
 ```sh
 docker buildx build --load \
   --file images/esp-idf-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/esp-idf-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag esp-idf-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -226,16 +248,28 @@ docker run --rm --init \
 ```
 
 Validation builds a hello-world IDF app for esp32, esp32s3 and esp32c3; builds
-Rust for Xtensa and RISC-V; and runs Ceedling and pytest. It does not flash a
-board or test serial access. The image is large (about 7.6 GB on ARM64).
+Rust for Xtensa and RISC-V; and runs Ceedling and pytest. Before activating the
+SDK environment, shared checks exercise Python analysis/coverage, local
+HTTP/YAML, serial loopback, HID enumeration, editable packaging and actual
+headless Chromium rendering, plus native C formatting, static analysis and
+coverage reports. Validation does not flash a board, test physical HID/serial
+access or collect target-board coverage. Allow ample disk space for the SDK
+and toolchains.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
 details.
 
-- [ESP-IDF 5.5 documentation](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32/index.html)
-- [ESP-IDF build system](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32/api-guides/build-system.html)
+To update ESP-IDF, Espressif toolchains, Rust targets or Python dependencies,
+see [CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools).
+Checksum-verified espup archives are listed in
+[tools-sha256.sum](tools-sha256.sum); verify new upstream releases through
+official channels before updating `tools-sha256.sum` and the Dockerfile.
+
+- [ESP-IDF documentation](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/index.html)
+- [ESP-IDF build system](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/build-system.html)

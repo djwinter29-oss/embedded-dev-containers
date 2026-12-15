@@ -12,6 +12,7 @@ cargo --version
 rustup target list --installed
 cargo clippy --version
 cargo fmt --version
+bash "$repo_root/scripts/validate-python.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -24,4 +25,4 @@ for target in thumbv6m-none-eabi thumbv7m-none-eabi thumbv7em-none-eabihf riscv3
     cargo build --locked --offline --release --target "$target"
     test -s "target/$target/release/libcontainer_smoke.rlib"
 done
-echo "Rust host tests, Clippy, formatting and all four no_std cross-target builds passed."
+echo "Rust host tests, Clippy, formatting, no_std cross-target builds and Python tool validation passed."

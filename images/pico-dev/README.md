@@ -21,17 +21,16 @@ Development environment for Raspberry Pi Pico boards using RP2040 or RP2350.
 
 ### Pull a published image
 
-After a stable release has been published, pull its versioned tag:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.0.0-sdk2.3.0-arm13.3.rel1
-IMAGE="ghcr.io/$OWNER/pico-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/pico-dev:dev
 ```
 
-Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev)
-for available tags. Forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -40,7 +39,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/pico-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/pico-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag pico-dev:local .
 ```
 
@@ -48,16 +47,10 @@ docker buildx build --load \
 
 ### Versions and reproducibility
 
-| Component | Selected version |
-| --- | --- |
-| OS | Ubuntu 26.04, multi-platform base digest pinned in the Dockerfile |
-| Pico SDK | 2.3.0 with submodules at `/opt/pico-sdk` (`PICO_SDK_PATH`) |
-| Arm GNU Toolchain | 13.3.Rel1, checksum-verified |
-| picotool | 2.3.1 |
-| OpenOCD | Raspberry Pi fork, 0.12.0+dev |
-| Rust | 1.100.1 with RP2040 and RP2350 Cortex-M and RISC-V targets |
-| Ceedling | 1.2.3 (Unity and CMock) |
-| Python tools | pytest, pyserial, pytest-timeout and ruff; version- and hash-locked |
+The [Dockerfile](Dockerfile) declares the base image, Pico SDK, Arm GNU,
+picotool, OpenOCD, Rust and Ceedling pins. The SDK and its submodules are
+installed at `/opt/pico-sdk` (`PICO_SDK_PATH`). The
+[Gemfile.lock](Gemfile.lock) records Ruby dependencies.
 
 Tool archives are checksum-verified. Python package pins are in
 [requirements.lock](requirements.lock). OS and Python package inventories,
@@ -72,11 +65,35 @@ run them in WSL2.
 
 ### Included tools
 
-- Pico SDK and its submodules, CMake, Ninja, and the Arm GNU cross-compiler.
-- `picotool` and Raspberry Pi's OpenOCD fork for RP2040/RP2350 workflows.
-- Rust targets for Cortex-M0+, Cortex-M33 and Hazard3 RISC-V, plus clippy,
-  rustfmt and llvm-tools.
-- Ceedling and the hash-locked Python test tools.
+| Component | Purpose |
+| --- | --- |
+| Pico SDK and submodules | Firmware libraries and board support for RP2040/RP2350 |
+| Arm GNU Toolchain | Arm firmware cross-compilation |
+| CMake and Ninja | Build configuration and compilation |
+| picotool | Pico device inspection and firmware loading |
+| Raspberry Pi OpenOCD | SWD debugging for RP2040/RP2350 |
+| Rust and Cargo | Cross-compilation for Cortex-M0+, Cortex-M33 and Hazard3 RISC-V |
+| Clippy, rustfmt and LLVM tools | Rust linting, formatting and binary inspection |
+| Ceedling, Unity and CMock | Native C unit testing and mock generation |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
+
+Common Python tools run from `/opt/venv`; Requests and PyYAML type stubs are
+included. Chromium lives at `/opt/ms-playwright`; Firefox, WebKit and desktop
+browsers are not installed. Keep projects with incompatible Python pins in
+separate virtual environments.
+
+Use host `gcov` for host GCC output and `arm-none-eabi-gcov` for Arm GNU output.
+Collecting coverage data from firmware requires project/target-specific support;
+the shared coverage smoke test exercises native C only.
 
 ## Limitations
 
@@ -89,7 +106,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your project directory:
 
 ```sh
-IMAGE=ghcr.io/OWNER/pico-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/pico-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/project" \
@@ -310,7 +327,7 @@ From the repository root, build the image and run the validation script:
 ```sh
 docker buildx build --load \
   --file images/pico-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/pico-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag pico-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -319,15 +336,25 @@ docker run --rm --init \
 
 Validation builds C firmware for RP2040 and both RP2350 architectures, builds
 Rust for Cortex-M0+, Cortex-M33 and RISC-V, runs Ceedling and runs pytest. It
-does not flash a board or test USB access.
+also exercises Python analysis/coverage, local HTTP/YAML, serial loopback,
+HID enumeration, editable packaging and actual headless Chromium rendering.
+Native C checks exercise formatting, static analysis and coverage reports.
+It does not flash a board, test USB access or collect target-board coverage.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
 details.
+
+To update Arm GNU, picotool, OpenOCD or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools).
+Checksum-verified tool archives are listed in
+[tools-sha256.sum](tools-sha256.sum); verify new upstream releases against
+official channels before updating `tools-sha256.sum` and the Dockerfile.
 
 - [Pico SDK documentation](https://www.raspberrypi.com/documentation/microcontrollers/c_sdk.html)
 - [picotool](https://github.com/raspberrypi/picotool)

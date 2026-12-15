@@ -10,6 +10,7 @@ fi
 cmake --version
 ninja --version
 arm-none-eabi-gcc --version
+arm-none-eabi-gcov --version
 picotool version
 openocd --version
 rustc --version
@@ -17,6 +18,8 @@ cargo --version
 ceedling version
 pytest --version
 test -f "$PICO_SDK_PATH/pico_sdk_init.cmake"
+bash "$repo_root/scripts/validate-python.sh"
+bash "$repo_root/scripts/validate-c-tools.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

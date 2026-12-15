@@ -21,8 +21,8 @@ Non-sensitive dependency update requests can be public.
 
 ## Update policy
 
-The intended security maintenance target is each image's newest stable
-environment version, listed in the [image table](README.md#images). Historical
+The intended security maintenance target is the newest stable repository-wide
+release, covering [all images](README.md#images). Historical
 version tags/digests are for reproducibility, not a promise of backported fixes.
 This community-maintained project provides no response-time or patch-time SLA.
 

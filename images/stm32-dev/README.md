@@ -19,17 +19,16 @@ STM32 development tools for building, testing and flashing firmware.
 
 ### Pull a published image
 
-After a stable release has been published, pull its versioned tag:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.0.0-arm13.3.rel1-rust1.100.1
-IMAGE="ghcr.io/$OWNER/stm32-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/stm32-dev:dev
 ```
 
-The package may not have a stable tag yet. Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev)
-for available tags; forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -38,7 +37,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/stm32-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/stm32-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag stm32-dev:local .
 IMAGE=stm32-dev:local
 ```
@@ -47,16 +46,10 @@ IMAGE=stm32-dev:local
 
 ### Versions and reproducibility
 
-| Component | Selected version |
-| --- | --- |
-| OS | Ubuntu 26.04, multi-platform base digest pinned in the Dockerfile |
-| Arm GNU Toolchain | 13.3.Rel1, checksum-verified |
-| Rust | 1.100.1 with Cortex-M0+, M3, M4F/M7 and M33 targets |
-| OpenOCD, ST-LINK tools, `gdb-multiarch` | Ubuntu packages; exact versions recorded in `/opt/os-packages.txt` |
-| Python runtime | Ubuntu 26.04 package; exact version recorded in `/opt/os-packages.txt` |
-| Ruby and Bundler | Ubuntu Ruby packages; Bundler 2.6.9 |
-| Ceedling | 1.2.3 |
-| Python tools | pytest, pyserial, pytest-timeout and ruff; version- and hash-locked |
+The [Dockerfile](Dockerfile) declares the base image, checksum-verified Arm GNU
+toolchain, Rust, Bundler and Ceedling pins. The
+[Gemfile.lock](Gemfile.lock) records Ruby dependencies. OpenOCD, ST-LINK,
+`gdb-multiarch`, Python and Ruby come from Ubuntu packages.
 
 Python package pins are in [requirements.lock](requirements.lock). Installed
 Rust toolchains, Ruby gems, Python packages and OS packages are recorded in
@@ -71,12 +64,37 @@ run them in WSL2. Hardware access instructions below assume Linux Docker Engine.
 
 ### Included tools
 
-- Arm GNU cross-compiler, CMake, Ninja and `gdb-multiarch`.
-- OpenOCD and ST-LINK utilities: `st-flash`, `st-info` and `st-util`.
-- Rust, with `thumbv6m-none-eabi`, `thumbv7m-none-eabi`,
-  `thumbv7em-none-eabihf` and `thumbv8m.main-none-eabihf`, plus clippy,
-  rustfmt and llvm-tools.
-- Ceedling and the hash-locked Python test tools.
+| Component | Purpose |
+| --- | --- |
+| Arm GNU Toolchain | STM32 firmware cross-compilation |
+| CMake and Ninja | Build configuration and compilation |
+| OpenOCD and `gdb-multiarch` | SWD/JTAG debugging |
+| ST-LINK utilities (`st-flash`, `st-info`, `st-util`) | Probe inspection, flashing and a GDB server |
+| Rust and Cargo | Cortex-M firmware cross-compilation |
+| Clippy, rustfmt and LLVM tools | Rust linting, formatting and binary inspection |
+| Ceedling, Unity and CMock | Native C unit testing and mock generation |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
+
+Installed Rust targets are `thumbv6m-none-eabi`, `thumbv7m-none-eabi`,
+`thumbv7em-none-eabihf` and `thumbv8m.main-none-eabihf`.
+
+Common Python tools run from `/opt/venv`; Requests and PyYAML type stubs are
+included. Chromium lives at `/opt/ms-playwright`; Firefox, WebKit and desktop
+browsers are not installed. Keep projects with incompatible Python pins in
+separate virtual environments.
+
+Use host `gcov` for host GCC output and `arm-none-eabi-gcov` for Arm GNU output.
+Collecting coverage data from firmware requires project/target-specific support;
+the shared coverage smoke test exercises native C only.
 
 ## Limitations
 
@@ -91,7 +109,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your project directory:
 
 ```sh
-IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/stm32-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/project" \
@@ -140,7 +158,7 @@ your project produced `build/firmware.bin` and the MCU's flash starts at
 `0x08000000`; confirm the address for your target.
 
 ```sh
-IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/stm32-dev:dev
 DEVICE=/dev/bus/usb/001/004
 
 docker run --rm --init \
@@ -159,7 +177,7 @@ Start an interactive container with the ST-LINK device passed through. Replace
 the image tag and USB path with your values:
 
 ```sh
-IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/stm32-dev:dev
 DEVICE=/dev/bus/usb/001/004
 
 docker run --rm -it --init \
@@ -241,7 +259,7 @@ used by CI:
 ```sh
 docker buildx build --load \
   --file images/stm32-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/stm32-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag stm32-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -249,16 +267,26 @@ docker run --rm --init \
 ```
 
 Validation checks the tool versions, compiles C and Rust smoke targets, runs
-Ceedling and pytest, and confirms the ST-LINK/OpenOCD tools launch. It does not
-flash a board or test USB access.
+Ceedling and pytest, and confirms the ST-LINK/OpenOCD tools launch. Shared checks
+exercise Python analysis/coverage, local HTTP/YAML, serial loopback, HID
+enumeration, editable packaging and actual headless Chromium rendering.
+Native C checks exercise formatting, static analysis and coverage reports.
+Validation does not flash a board, test USB access or collect target-board coverage.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
 details.
+
+To update Arm GNU, OpenOCD, ST-LINK or Python dependencies, see
+[CONTRIBUTING.md: Common development tools](../../CONTRIBUTING.md#common-development-tools).
+Checksum-verified Arm GNU archive is listed in
+[tools-sha256.sum](tools-sha256.sum); verify the new upstream release against
+official channels before updating `tools-sha256.sum` and the Dockerfile.
 
 - [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads)
 - [OpenOCD User's Guide](https://openocd.org/doc/html/)

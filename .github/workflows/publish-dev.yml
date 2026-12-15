@@ -105,6 +105,12 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$IMAGE_NAME"
           dev_tag="dev-$(git rev-parse --short=12 HEAD)"
+          docker buildx imagetools inspect "$image:$dev_tag-amd64" --format '{{json .Image.Config.Labels}}' |
+            python3 scripts/ci-images.py annotations "$IMAGE_NAME" "$(git rev-parse HEAD)" > annotations.json
+          description=$(jq -er '."org.opencontainers.image.description"' annotations.json)
+          documentation=$(jq -er '."org.opencontainers.image.documentation"' annotations.json)
           docker buildx imagetools create --tag "$image:$dev_tag" --tag "$image:dev" \
+            --annotation "index:org.opencontainers.image.description=$description" \
+            --annotation "index:org.opencontainers.image.documentation=$documentation" \
             "$image:$dev_tag-amd64" "$image:$dev_tag-arm64"
           docker buildx imagetools inspect "$image:$dev_tag"

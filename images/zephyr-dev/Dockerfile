@@ -10,16 +10,18 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        bash build-essential ca-certificates curl device-tree-compiler \
-        dfu-util file git gperf less libgl1 libglib2.0-0 libsdl2-dev \
-        libusb-1.0-0 make patch pkg-config python3-dev python3-tk python3-venv \
+        bash build-essential ca-certificates clang-format clang-tidy cppcheck curl \
+        device-tree-compiler dfu-util file git gperf lcov less libgl1 libglib2.0-0 \
+        libsdl2-dev libudev1 libusb-1.0-0 make nodejs patch pkg-config \
+        python3-dev python3-tk python3-venv \
         unzip wget xz-utils \
     && if [ "${TARGETARCH}" = amd64 ]; then \
         apt-get install -y --no-install-recommends gcc-multilib g++-multilib; \
     fi \
     && rm -rf /var/lib/apt/lists/*
 
-ENV VIRTUAL_ENV=/opt/venv
+ENV VIRTUAL_ENV=/opt/venv \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}" \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1 \
@@ -30,6 +32,8 @@ COPY images/zephyr-dev/requirements.lock /tmp/requirements.lock
 RUN python3 -m venv "${VIRTUAL_ENV}" \
     && pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock \
     && pip check \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/* \
     && rm /tmp/requirements.lock
 
 ARG ZEPHYR_SDK_VERSION=1.0.1
@@ -105,9 +109,11 @@ RUN west config zephyr.base zephyr
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="zephyr-dev" \
-      org.opencontainers.image.description="Zephyr development and Ztest/Twister testing with Arm, RISC-V, Xtensa (ESP32) and x86 toolchains" \
+      org.opencontainers.image.description="Zephyr development and Ztest/Twister testing with Arm, RISC-V, Xtensa (ESP32) and x86 toolchains. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/zephyr-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/zephyr-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

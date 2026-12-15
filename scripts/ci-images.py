@@ -2,22 +2,27 @@
 """Image metadata and path selection shared by validation and release workflows."""
 
 import argparse
+import base64
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-SUFFIXES = {
-    "zephyr-dev": "-zephyr{ZEPHYR_VERSION}-sdk{ZEPHYR_SDK_VERSION}",
-    "pico-dev": "-sdk{PICO_SDK_VERSION}-arm{ARM_GNU_VERSION}",
-    "stm32-dev": "-arm{ARM_GNU_VERSION}-rust{RUST_VERSION}",
-    "esp-idf-dev": "-idf{IDF_VERSION}-rust{RUST_VERSION}",
-    "embedded-c-dev": "-gcc{GCC_MAJOR}-ceedling{CEEDLING_VERSION}",
-    "embedded-rust-dev": "-rust{RUST_VERSION}",
-}
+IMAGES = (
+    "zephyr-dev",
+    "pico-dev",
+    "stm32-dev",
+    "esp-idf-dev",
+    "embedded-c-dev",
+    "embedded-rust-dev",
+)
 SHARED_PATHS = (
     ".dockerignore",
     ".github/actions/build-image/",
@@ -25,19 +30,27 @@ SHARED_PATHS = (
     ".github/workflows/publish.yml",
     ".github/workflows/publish-dev.yml",
     "scripts/ci-images.py",
+    "scripts/validate-python.sh",
+    "tests/python-smoke/",
 )
 
 
-def version_for(name, root=ROOT):
-    directory = root / "images" / name
-    version = (directory / "version").read_text().strip()
-    arguments = dict(
-        re.findall(r"^ARG ([A-Z_]+)=(.+)$", (directory / "Dockerfile").read_text(), re.M)
-    )
-    suffix = SUFFIXES[name].format(**arguments)
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+" + re.escape(suffix), version):
-        raise ValueError(f"{name}: version must be environment SemVer followed by {suffix}")
-    return version
+def release_version(tag):
+    if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
+        raise ValueError("Expected a stable repository release tag: vMAJOR.MINOR.PATCH")
+    return tag[1:]
+
+
+def image_metadata(name, revision, owner, release_tag=""):
+    dev_tag = f"dev-{revision[:12]}"
+    return {
+        "version": release_version(release_tag) if release_tag else dev_tag,
+        "dev_tag": dev_tag,
+        "image": f"ghcr.io/{owner.lower()}/{name}",
+        "revision": revision,
+        "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "script": f"validate-{name.removesuffix('-dev')}.sh",
+    }
 
 
 def affected_images(paths):
@@ -47,30 +60,19 @@ def affected_images(paths):
         for path in paths
         for shared in SHARED_PATHS
     ):
-        return list(SUFFIXES)
+        return list(IMAGES)
     return [
         name
-        for name in SUFFIXES
+        for name in IMAGES
         if any(
             path.startswith((f"images/{name}/", f"tests/{name.removesuffix('-dev')}-smoke/"))
             or path == f"scripts/validate-{name.removesuffix('-dev')}.sh"
+            or (name != "embedded-rust-dev"
+                and (path == "scripts/validate-c-tools.sh"
+                     or path.startswith("tests/c-tools-smoke/")))
             for path in paths
         )
     ]
-
-
-def release_changed(image, tag):
-    previous = subprocess.run(
-        ["git", "describe", "--tags", "--abbrev=0", "--match", f"{image}/v*", f"{tag}^"],
-        cwd=ROOT, text=True, capture_output=True,
-    )
-    if previous.returncode != 0:
-        return True
-    changed = subprocess.check_output(
-        ["git", "diff", "--name-only", "-z", previous.stdout.strip(), tag], cwd=ROOT, text=True
-    )
-    paths = [path for path in changed.split("\0") if path and path != f"images/{image}/version"]
-    return image in affected_images(paths)
 
 
 def matrix_for(names):
@@ -81,6 +83,155 @@ def matrix_for(names):
             for arch, runner in (("amd64", "ubuntu-24.04"), ("arm64", "ubuntu-24.04-arm"))
         ]
     }
+
+
+def image_annotations(name, revision, labels):
+    documentation = (
+        f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+        f"/blob/{revision}/images/{name}/README.md"
+    )
+    if labels.get("org.opencontainers.image.documentation") != documentation:
+        raise ValueError(f"{name}: documentation must reference this image's README at {revision}")
+    description = labels.get("org.opencontainers.image.description")
+    if (not isinstance(description, str) or not 1 <= len(description) <= 512
+            or documentation not in description or "\n" in description or "\r" in description):
+        raise ValueError(f"{name}: description must include the README URL and fit GHCR's 512-character limit")
+    return {
+        "org.opencontainers.image.description": description,
+        "org.opencontainers.image.documentation": documentation,
+    }
+
+
+def registry_manifest(image, reference):
+    repository = image.removeprefix("ghcr.io/")
+    credentials = f"{os.environ['GITHUB_ACTOR']}:{os.environ['GH_TOKEN']}"
+    authorization = base64.b64encode(credentials.encode()).decode()
+    query = urlencode({"service": "ghcr.io", "scope": f"repository:{repository}:pull"})
+    token_request = Request(
+        f"https://ghcr.io/token?{query}",
+        headers={"Authorization": f"Basic {authorization}"},
+    )
+    with urlopen(token_request, timeout=60) as response:
+        token = json.load(response)["token"]
+    request = Request(
+        f"https://ghcr.io/v2/{repository}/manifests/{reference}",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": ", ".join((
+                "application/vnd.oci.image.index.v1+json",
+                "application/vnd.docker.distribution.manifest.list.v2+json",
+            )),
+        },
+    )
+    try:
+        with urlopen(request, timeout=60) as response:
+            digest = response.headers["Docker-Content-Digest"]
+            if not digest or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                raise ValueError(f"{image}:{reference}: registry returned an invalid digest")
+            return digest, json.load(response)
+    except HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+
+
+def release_candidates(directory, version, revision):
+    candidates = {}
+    for name in IMAGES:
+        image = f"ghcr.io/{os.environ['GITHUB_REPOSITORY_OWNER'].lower()}/{name}"
+        platforms = {}
+        annotations = None
+        for architecture in ("amd64", "arm64"):
+            record = json.loads((directory / f"{name}-{architecture}.json").read_text())
+            expected = {
+                "image": image, "architecture": architecture,
+                "version": version, "revision": revision,
+            }
+            if any(record.get(key) != value for key, value in expected.items()):
+                raise ValueError(f"{name}/{architecture}: staging metadata does not match release")
+            digest = record.get("digest", "")
+            if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                raise ValueError(f"{name}/{architecture}: invalid staging digest")
+            platforms[f"linux/{architecture}"] = digest
+            current_annotations = image_annotations(name, revision, record["annotations"])
+            if annotations is not None and current_annotations != annotations:
+                raise ValueError(f"{name}: platform documentation annotations disagree")
+            annotations = current_annotations
+        candidates[name] = {"image": image, "platforms": platforms, "annotations": annotations}
+    return candidates
+
+
+def matching_manifest(manifest, candidate):
+    entries = manifest.get("manifests", [])
+    actual = {
+        f"{entry['platform']['os']}/{entry['platform']['architecture']}": entry["digest"]
+        for entry in entries
+    }
+    return (
+        len(entries) == len(candidate["platforms"]) and actual == candidate["platforms"]
+        and all(
+            manifest.get("annotations", {}).get(key) == value
+            for key, value in candidate["annotations"].items()
+        )
+    )
+
+
+def publish_release(tag, revision, directory, promote_latest=False):
+    version = release_version(tag)
+    candidates = release_candidates(directory, version, revision)
+    existing = {}
+    # Check every image before changing any stable tag; retry only identical candidates.
+    for name, candidate in candidates.items():
+        existing[name] = registry_manifest(candidate["image"], version)
+        if existing[name] and not matching_manifest(existing[name][1], candidate):
+            raise ValueError(
+                f"{candidate['image']}:{version} already exists with different images or documentation"
+            )
+
+    manifest = {"version": version, "revision": revision, "images": {}}
+    for name, candidate in candidates.items():
+        image = candidate["image"]
+        reference = f"{image}:{version}"
+        result = existing[name]
+        if result is None:
+            command = ["docker", "buildx", "imagetools", "create", "--tag", reference]
+            for key, value in candidate["annotations"].items():
+                command.extend(["--annotation", f"index:{key}={value}"])
+            command.extend(f"{image}@{digest}" for digest in candidate["platforms"].values())
+            subprocess.run(command, check=True)
+            result = registry_manifest(image, version)
+        if result is None or not matching_manifest(result[1], candidate):
+            raise RuntimeError(
+                f"{reference}: published manifest does not match validated platforms or documentation"
+            )
+        manifest["images"][name] = {
+            "reference": reference, "digest": result[0], "platforms": candidate["platforms"],
+        }
+        print(f"Verified {reference}@{result[0]}", flush=True)
+
+    Path("release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    if promote_latest:
+        for candidate in manifest["images"].values():
+            image = candidate["reference"].rsplit(":", 1)[0]
+            subprocess.run([
+                "docker", "buildx", "imagetools", "create", "--tag", f"{image}:latest",
+                f"{image}@{candidate['digest']}",
+            ], check=True)
+    notes = [
+        f"All six images use version `{version}` and source commit `{revision}`.",
+        "Each image passed validation on native linux/amd64 and linux/arm64 runners.",
+        "Validation does not test physical hardware or flashing.",
+        "",
+        "| Image | Multi-platform digest |",
+        "| --- | --- |",
+    ]
+    notes.extend(
+        f"| `{candidate['reference']}` | `{candidate['digest']}` |"
+        for candidate in manifest["images"].values()
+    )
+    notes.extend(("", "See `release-manifest.json` for platform digests.",
+                  "Pinned dependencies improve repeatability; image digests identify exact artifacts."))
+    Path("release-notes.md").write_text("\n".join(notes) + "\n")
 
 
 def write_outputs(values):
@@ -96,32 +247,45 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     metadata = commands.add_parser("metadata")
-    metadata.add_argument("image", choices=SUFFIXES)
-    release = commands.add_parser("release-changed")
-    release.add_argument("image", choices=SUFFIXES)
+    metadata.add_argument("image", choices=IMAGES)
+    metadata.add_argument("--release-tag", default="")
+    annotations = commands.add_parser("annotations")
+    annotations.add_argument("image", choices=IMAGES)
+    annotations.add_argument("revision")
+    release = commands.add_parser("release")
     release.add_argument("tag")
+    publish = commands.add_parser("publish-release")
+    publish.add_argument("tag")
+    publish.add_argument("revision")
+    publish.add_argument("directory", type=Path)
+    publish.add_argument("--promote-latest", action="store_true")
     commands.add_parser("matrix")
     args = parser.parse_args()
+    if args.command == "annotations":
+        print(json.dumps(image_annotations(args.image, args.revision, json.load(sys.stdin))))
+        return
     if args.command == "metadata":
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        write_outputs(image_metadata(
+            args.image, revision, os.environ["GITHUB_REPOSITORY_OWNER"], args.release_tag
+        ))
+        return
+
+    if args.command == "release":
         write_outputs({
-            "version": version_for(args.image),
-            "semver": version_for(args.image).split("-", 1)[0],
-            "dev_tag": f"dev-{revision[:12]}",
-            "image": f"ghcr.io/{os.environ['GITHUB_REPOSITORY_OWNER'].lower()}/{args.image}",
-            "revision": revision,
-            "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "script": f"validate-{args.image.removesuffix('-dev')}.sh",
+            "version": release_version(args.tag),
+            "matrix": json.dumps(matrix_for(IMAGES), separators=(",", ":")),
+            "images": json.dumps(IMAGES),
         })
         return
 
-    if args.command == "release-changed":
-        write_outputs({"changed": str(release_changed(args.image, args.tag)).lower()})
+    if args.command == "publish-release":
+        publish_release(args.tag, args.revision, args.directory, args.promote_latest)
         return
 
     event_name = os.environ["GITHUB_EVENT_NAME"]
     if event_name in ("workflow_dispatch", "schedule"):
-        names = list(SUFFIXES)
+        names = list(IMAGES)
     else:
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         if event_name == "pull_request":
@@ -131,7 +295,7 @@ def main():
         else:
             raise ValueError(f"Unsupported event: {event_name}")
         if before == "0" * 40:
-            names = list(SUFFIXES)
+            names = list(IMAGES)
         else:
             changed = subprocess.check_output(
                 ["git", "diff", "--name-only", "-z", before, after], cwd=ROOT, text=True
