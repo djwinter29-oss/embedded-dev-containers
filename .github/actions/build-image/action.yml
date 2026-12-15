@@ -38,9 +38,9 @@ runs:
         esac
         python3 scripts/ci-images.py metadata "$IMAGE_NAME" --release-tag "$RELEASE_TAG"
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@c47758b519c3c3f8591446fb08def3c537b08b0c # v4.6.2
+      uses: docker/setup-buildx-action@v4
     - name: Build native image
-      uses: docker/build-push-action@e15b8c0cf42c2afb9937b7bdf4f5074fa27bfb51 # v7.1.1
+      uses: docker/build-push-action@v7
       with:
         context: .
         file: images/${{ inputs.image-name }}/Dockerfile
