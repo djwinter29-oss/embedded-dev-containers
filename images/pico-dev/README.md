@@ -21,17 +21,16 @@ Development environment for Raspberry Pi Pico boards using RP2040 or RP2350.
 
 ### Pull a published image
 
-After a stable release has been published, pull its versioned tag:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.2.3  # Example: choose an available repository release.
-IMAGE="ghcr.io/$OWNER/pico-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/pico-dev:dev
 ```
 
-Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev)
-for available tags. Forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -48,16 +47,10 @@ docker buildx build --load \
 
 ### Versions and reproducibility
 
-| Component | Selected version |
-| --- | --- |
-| OS | Ubuntu 26.04, multi-platform base digest pinned in the Dockerfile |
-| Pico SDK | 2.3.0 with submodules at `/opt/pico-sdk` (`PICO_SDK_PATH`) |
-| Arm GNU Toolchain | 13.3.Rel1, checksum-verified |
-| picotool | 2.3.1 |
-| OpenOCD | Raspberry Pi fork, 0.12.0+dev |
-| Rust | 1.100.1 with RP2040 and RP2350 Cortex-M and RISC-V targets |
-| Ceedling | 1.2.3 (Unity and CMock) |
-| Python tools | pytest, pyserial, pytest-timeout and ruff; version- and hash-locked |
+The [Dockerfile](Dockerfile) declares the base image, Pico SDK, Arm GNU,
+picotool, OpenOCD, Rust and Ceedling pins. The SDK and its submodules are
+installed at `/opt/pico-sdk` (`PICO_SDK_PATH`). The
+[Gemfile.lock](Gemfile.lock) records Ruby dependencies.
 
 Tool archives are checksum-verified. Python package pins are in
 [requirements.lock](requirements.lock). OS and Python package inventories,
@@ -89,7 +82,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your project directory:
 
 ```sh
-IMAGE=ghcr.io/OWNER/pico-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/pico-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/project" \
@@ -323,8 +316,8 @@ does not flash a board or test USB access.
 
 ## Versioning and references
 
-This image shares the repository release version: `v1.2.3` publishes it as
-`pico-dev:1.2.3` alongside all other images. See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution

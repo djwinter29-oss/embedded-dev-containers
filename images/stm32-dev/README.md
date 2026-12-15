@@ -19,17 +19,16 @@ STM32 development tools for building, testing and flashing firmware.
 
 ### Pull a published image
 
-After a stable release has been published, pull its versioned tag:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.2.3  # Example: choose an available repository release.
-IMAGE="ghcr.io/$OWNER/stm32-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/stm32-dev:dev
 ```
 
-The package may not have a stable tag yet. Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev)
-for available tags; forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -47,16 +46,10 @@ IMAGE=stm32-dev:local
 
 ### Versions and reproducibility
 
-| Component | Selected version |
-| --- | --- |
-| OS | Ubuntu 26.04, multi-platform base digest pinned in the Dockerfile |
-| Arm GNU Toolchain | 13.3.Rel1, checksum-verified |
-| Rust | 1.100.1 with Cortex-M0+, M3, M4F/M7 and M33 targets |
-| OpenOCD, ST-LINK tools, `gdb-multiarch` | Ubuntu packages; exact versions recorded in `/opt/os-packages.txt` |
-| Python runtime | Ubuntu 26.04 package; exact version recorded in `/opt/os-packages.txt` |
-| Ruby and Bundler | Ubuntu Ruby packages; Bundler 2.6.9 |
-| Ceedling | 1.2.3 |
-| Python tools | pytest, pyserial, pytest-timeout and ruff; version- and hash-locked |
+The [Dockerfile](Dockerfile) declares the base image, checksum-verified Arm GNU
+toolchain, Rust, Bundler and Ceedling pins. The
+[Gemfile.lock](Gemfile.lock) records Ruby dependencies. OpenOCD, ST-LINK,
+`gdb-multiarch`, Python and Ruby come from Ubuntu packages.
 
 Python package pins are in [requirements.lock](requirements.lock). Installed
 Rust toolchains, Ruby gems, Python packages and OS packages are recorded in
@@ -91,7 +84,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your project directory:
 
 ```sh
-IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/stm32-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/project" \
@@ -140,7 +133,7 @@ your project produced `build/firmware.bin` and the MCU's flash starts at
 `0x08000000`; confirm the address for your target.
 
 ```sh
-IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/stm32-dev:dev
 DEVICE=/dev/bus/usb/001/004
 
 docker run --rm --init \
@@ -159,7 +152,7 @@ Start an interactive container with the ST-LINK device passed through. Replace
 the image tag and USB path with your values:
 
 ```sh
-IMAGE=ghcr.io/OWNER/stm32-dev:VERSION
+IMAGE=ghcr.io/djwinter29-oss/stm32-dev:dev
 DEVICE=/dev/bus/usb/001/004
 
 docker run --rm -it --init \
@@ -254,8 +247,8 @@ flash a board or test USB access.
 
 ## Versioning and references
 
-This image shares the repository release version: `v1.2.3` publishes it as
-`stm32-dev:1.2.3` alongside all other images. See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution

@@ -17,17 +17,16 @@ Embedded Rust development with native tests and bare-metal cross-compilation.
 
 ### Pull a published image
 
-After a stable release has been published:
+Pull the moving development image:
 
 ```sh
-OWNER=djwinter29-oss
-VERSION=1.2.3  # Example: choose an available repository release.
-IMAGE="ghcr.io/$OWNER/embedded-rust-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/embedded-rust-dev:dev
 ```
 
-Check the [GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev)
-for available tags. Forks publish under their own owner.
+`dev` tracks unreleased builds and can move. For reproducible use, choose a
+release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev).
+Forks publish under their own owner.
 
 ### Build locally
 
@@ -44,13 +43,10 @@ docker buildx build --load \
 
 ### Versions and reproducibility
 
-| Component | Selected version or policy |
-| --- | --- |
-| Base | Official `rust:1.100.1-slim-bookworm`, multi-platform digest pinned |
-| rustc / Cargo | 1.100.1 / 1.100.1 |
-| Clippy / rustfmt | Components from the same pinned toolchain |
-| LLVM tools | `llvm-tools` component from the same pinned toolchain |
-| Host compiler, GDB, OpenSSL development headers, pkg-config | Debian 12 packages; security updates follow Debian |
+The [Dockerfile](Dockerfile) declares the digest-pinned official Rust base
+image and toolchain. Cargo, Clippy, rustfmt and LLVM tools come from that
+toolchain. The host compiler, GDB, OpenSSL development headers and pkg-config
+come from Debian packages and can change with security updates.
 
 Installed bare-metal targets:
 
@@ -83,7 +79,7 @@ Set `IMAGE` to a published tag or the local image built above, then run from
 your Rust project directory:
 
 ```sh
-IMAGE=embedded-rust-dev:local
+IMAGE=ghcr.io/djwinter29-oss/embedded-rust-dev:dev
 
 docker run --rm -it --init \
   --mount "type=bind,source=$PWD,target=/workspaces/app" \
@@ -141,8 +137,8 @@ targets. It copies fixtures into a temporary writable directory.
 
 ## Versioning and references
 
-This image shares the repository release version: `v1.2.3` publishes it as
-`embedded-rust-dev:1.2.3` alongside all other images. `latest` moves only with
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. `latest` moves only with
 explicit promotion. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.

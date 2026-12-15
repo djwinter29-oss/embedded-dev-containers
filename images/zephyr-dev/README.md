@@ -20,19 +20,17 @@ Twister, QEMU and SDK cross-compilers.
 
 ### Pull a published image
 
-Use a versioned tag after the image has been released:
+Pull the moving development image:
 
 ```sh
-# Set this to the lowercase owner of your GitHub repository.
-OWNER=djwinter29-oss
-VERSION=1.2.3  # Example: choose an available repository release.
-IMAGE="ghcr.io/$OWNER/zephyr-dev:$VERSION"
-docker pull "$IMAGE"
+docker pull ghcr.io/djwinter29-oss/zephyr-dev:dev
 ```
 
 Public GHCR packages can be pulled anonymously after their visibility is set to
-public. `latest` exists only after explicit promotion; prefer the versioned tag
-or `ghcr.io/OWNER/zephyr-dev@sha256:...` for locked CI builds.
+public. `dev` tracks unreleased builds and can move. For reproducible CI, choose
+a release tag or digest from the
+[GHCR package page](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/zephyr-dev).
+`latest` exists only after explicit promotion.
 
 ### Build locally
 
@@ -58,18 +56,9 @@ for an initial build and its cache.
 
 ### Versions and reproducibility
 
-| Component | Selected version |
-| --- | --- |
-| OS | Ubuntu 26.04, multi-platform base digest pinned in the Dockerfile |
-| Zephyr | 4.5.0, commit `41d10b59730406bbab4ca9f1fbbe9e96aafb4966` |
-| Zephyr SDK | 1.0.1, checksum-verified upstream distributions |
-| SDK GNU compiler | GCC 14.3.0 (Arm, RISC-V, x86 and Espressif Xtensa ESP32/S2/S3 toolchains) |
-| esptool | 5.7.0 (hash-locked; used by `west flash` for ESP32 boards) |
-| hal_espressif | Zephyr 4.5.0 manifest revision `cc81db00233af6020f2fea9fbb0d0098fb3d0d86` (no binary blobs) |
-| west | 1.5.0 |
-| CMake | 3.31.10 |
-| Ninja | 1.13.2 |
-| Python | Ubuntu's 3.14 series; security patch versions follow Ubuntu |
+The [Dockerfile](Dockerfile) is the source of truth for the base image,
+Zephyr revision, SDK release and build-tool pins. SDK distributions are
+checksum-verified; Zephyr's manifest pins its modules, including `hal_espressif`.
 
 All Python application dependencies are version- and hash-locked in
 [requirements.lock](requirements.lock). Host GCC, devicetree compiler and other
@@ -92,7 +81,7 @@ Cross-running an AMD64 container on ARM64 is not the supported test path.
   OpenOCD host tools.
 - Git, host C/C++ compilers, Python virtual environment, CMake, Ninja,
   devicetree tools and Zephyr's base/build-test/run-test Python dependencies.
-- A source workspace at `/opt/zephyrproject`, with Zephyr, CMSIS/CMSIS 6,
+- A source workspace at `/opt/zephyrproject`, with Zephyr, CMSIS,
   Nordic and STM32 HALs pinned by Zephyr's manifest. The resolved upstream
   manifest (also listing optional, unfetched projects) is recorded in
   `/opt/zephyrproject/west-resolved.yml`.
@@ -137,7 +126,12 @@ Desktop for macOS/Windows without extra tooling.
 
 ## Interactive development and bind mounts
 
+Set `IMAGE` to the published image below, or to `zephyr-dev:local` if you built
+locally:
+
 ```sh
+IMAGE=ghcr.io/djwinter29-oss/zephyr-dev:dev
+
 docker run --rm -it --init "$IMAGE"
 
 # Run from your application directory on the host.
@@ -243,37 +237,31 @@ Changes to this workspace are container-local unless persisted. For repeatable
 team use, add required modules to a derived image or maintain a bind-mounted
 west workspace. For your own complete workspace at `/workspaces/project`,
 explicitly set `ZEPHYR_BASE=/workspaces/project/zephyr` when running the
-container, then run west inside that workspace. Keep it on Zephyr 4.5.0; other
-Zephyr releases need their own validated Python/SDK dependency set.
+container, then run west inside that workspace. Use the bundled Zephyr revision
+declared in the [Dockerfile](Dockerfile); other revisions need their own
+validated Python/SDK dependency set.
 
 ## GitHub Actions consumers
 
-After publishing, a downstream repository can use this in a job:
+After publishing, a downstream repository can add this step to a Linux job
+with Docker available, after checking out its project:
 
 ```yaml
-jobs:
-  build:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Build with the development image
-        env:
-          IMAGE: ghcr.io/OWNER/zephyr-dev:1.2.3 # Choose an available repository release.
-        run: |
-          docker run --rm --init \
-            --user "$(id -u):$(id -g)" \
-            --env HOME=/tmp --env XDG_CACHE_HOME=/tmp \
-            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspaces/app" \
-            --workdir /workspaces/app \
-            "$IMAGE" west build -p always -b qemu_cortex_m3 . -d build
+- name: Build with the development image
+  env:
+    IMAGE: ghcr.io/djwinter29-oss/zephyr-dev:VERSION
+  run: |
+    docker run --rm --init \
+      --user "$(id -u):$(id -g)" \
+      --env HOME=/tmp --env XDG_CACHE_HOME=/tmp \
+      --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspaces/app" \
+      --workdir /workspaces/app \
+      "$IMAGE" west build -p always -b qemu_cortex_m3 . -d build
 ```
 
-Replace `OWNER` or use your organization's configured image reference. Pin the
-image digest in production CI. Using `docker run` explicitly avoids the
+Replace `VERSION` with an available release tag, or use your organization's
+configured image reference. Pin the image
+digest in production CI. Using `docker run` explicitly avoids the
 root-user and filesystem assumptions of Actions job-level containers.
 
 ## Validation
@@ -295,14 +283,14 @@ architectures.
 
 ## Versioning and references
 
-This image shares the repository release version: `v1.2.3` publishes it as
-`zephyr-dev:1.2.3` alongside all other images. See the root
+This image shares the repository release version with all other images.
+Container tags omit the repository tag's leading `v`. See the root
 [README](../../README.md) for shared release policy,
 [contributing](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution details.
 
-- [Zephyr 4.5.0 getting started](https://docs.zephyrproject.org/4.5.0/develop/getting_started/index.html)
-- [SDK 1.0.1 installation and compatibility](https://docs.zephyrproject.org/4.5.0/develop/toolchains/zephyr_sdk.html)
-- [Native simulator](https://docs.zephyrproject.org/4.5.0/boards/native/native_sim/doc/index.html)
-- [Ztest](https://docs.zephyrproject.org/4.5.0/develop/test/ztest.html)
-- [Twister](https://docs.zephyrproject.org/4.5.0/develop/twister/index.html)
+- [Zephyr getting started](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
+- [SDK installation and compatibility](https://docs.zephyrproject.org/latest/develop/toolchains/zephyr_sdk.html)
+- [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html)
+- [Ztest](https://docs.zephyrproject.org/latest/develop/test/ztest.html)
+- [Twister](https://docs.zephyrproject.org/latest/develop/twister/index.html)

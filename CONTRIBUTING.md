@@ -8,15 +8,15 @@ shared base merely to deduplicate a short package list.
 
 - `images/<image>/` contains each image's Dockerfile, README and
   dependency locks or checksums.
-- `scripts/` contains the CI image selector and validators for all six images.
-- `tests/` contains smoke fixtures for all six images and the CI selector tests.
+- `scripts/` contains the CI image selector and validators for all images.
+- `tests/` contains smoke fixtures for all images and the CI selector tests.
 - `.github/` contains the shared build action, validation and publishing
   workflows, and Dependabot configuration.
 - [`docs/GITHUB-ACTIONS.md`](docs/GITHUB-ACTIONS.md) describes the workflow
   triggers, shared build action, and image-selection behavior.
 - `docs/` contains third-party notices.
 
-The six supported images are listed in the [README image table](README.md#images).
+The supported images are listed in the [README image table](README.md#images).
 `esp-idf-dev` is the supported ESP-IDF image; there is no separate `esp-idf`
 image. Keep images independent; do not add a shared base just to deduplicate a
 short package list.
@@ -123,7 +123,7 @@ adding dependencies requires reviewing and updating that lock.
 
 ## Releases
 
-All six images share the version in a repository tag: `v1.2.3` publishes every
+All images share the version in a repository tag: `v1.2.3` publishes every
 image as `ghcr.io/OWNER/<image>:1.2.3` from the same commit, even if only one
 image changed. The tag is the only release-version input; no version files need
 updating. Toolchain versions remain pinned in Dockerfiles and locks.
@@ -134,11 +134,11 @@ a published image with different artifacts.
 
 1. Merge the reviewed changes to the default branch. Confirm relevant
    **Validate images** checks passed; the release workflow always rebuilds and
-   validates all six images on both architectures.
+   validates all images on both architectures.
 2. Configure the `ghcr-release` protected environment and GHCR write access as
    described in [Workflow and GHCR configuration](#workflow-and-ghcr-configuration).
 3. Create and push an annotated repository tag on the reviewed default-branch
-   commit. Choose an unused version across **all six packages**, including
+   commit. Choose an unused version across **all packages**, including
    existing legacy SemVer aliases:
 
    ```sh
@@ -151,10 +151,10 @@ a published image with different artifacts.
 4. The tag push starts **Publish images** automatically. Do not separately
    publish a GitHub Release or dispatch the same tag. Each native platform
    build is validated, then pushed to a run-specific GHCR staging tag.
-5. Once all twelve builds pass, open the workflow's **Review deployments**,
+5. Once all platform builds pass, open the workflow's **Review deployments**,
    select `ghcr-release`, and approve. There is one final publishing job, not
    separate approval gates for each image or architecture.
-6. The job checks all six version tags for conflicts, publishes the
+6. The job checks every image's version tag for conflicts, publishes the
    multi-platform manifests from the recorded staging digests, verifies their
    platforms, and creates a single GitHub Release. Its notes and attached
    `release-manifest.json` record the common source commit and image digests.
@@ -173,8 +173,8 @@ a published image with different artifacts.
   permission **before approval**. Only the final `publish-release` job uses
   the protected `ghcr-release` environment and can create GitHub Releases.
   Staged images are not stable consumer references.
-- All twelve builds must succeed before any stable version tag is published.
-  GHCR cannot atomically publish six packages: a registry or GitHub API failure
+- All platform builds must succeed before any stable version tag is published.
+  GHCR cannot atomically publish all packages: a registry or GitHub API failure
   can leave a partial release. Re-run **failed jobs only** to reuse validated
   digest records (retained for 30 days). Existing version tags are accepted
   only if they reference those exact platform digests; different artifacts are
@@ -186,7 +186,7 @@ a published image with different artifacts.
 - Manual **Publish images** dispatch on `main` accepts an existing root release
   tag and rebuilds all images. Use it only to recover a missing run or make an
   intentional new attempt, not alongside the automatic tag-push run.
-  `promote_latest` optionally moves `latest` for all six images after every
+  `promote_latest` optionally moves `latest` for all images after every
   versioned manifest passes verification. To promote an already published
   release without rebuilding, run this once per image:
   `docker buildx imagetools create --tag ghcr.io/OWNER/IMAGE:latest ghcr.io/OWNER/IMAGE:VERSION`
@@ -233,7 +233,7 @@ Before the first publish, configure the GitHub environments and package:
 - Add a small runtime validation script and representative tests.
 - Add its files to `.dockerignore`.
 - Register its name in `IMAGES` in `scripts/ci-images.py`. It will join every
-  repository release; update six-image/twelve-build counts in docs and workflows.
+  repository release. Keep documentation count-neutral as the image registry grows.
   Name its fixtures
   `tests/<image-without-dev>-smoke` and validator
   `scripts/validate-<image-without-dev>.sh`; the shared action resolves these names.
