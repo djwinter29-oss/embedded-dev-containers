@@ -89,6 +89,30 @@ configuration; do not write authenticated index URLs into lock files. Without
 `--upgrade`, uv prefers existing locked versions. Zephyr's inputs reference an
 exact source commit; update them when Zephyr moves. Do not edit generated hashes.
 
+### Standalone Python test tools
+
+Embedded C and Rust images keep independent `requirements.in` and
+`requirements.lock` files, following the Pico, STM32 and ESP-IDF pattern.
+Use the pinned uv installation above to regenerate the C and Rust locks:
+
+```sh
+for image in embedded-c-dev embedded-rust-dev; do
+  /tmp/embedded-lock-tools/bin/uv --no-config pip compile \
+    --index-url https://pypi.org/simple \
+    --python-version 3.11 --universal --generate-hashes --no-emit-index-url \
+    --output-file "images/$image/requirements.lock" \
+    "images/$image/requirements.in"
+done
+```
+
+The minimum Python target accounts for the Rust image's Debian base; universal
+locks also support the C image's newer Ubuntu Python. Keep direct tool pins
+consistent unless an image has a documented compatibility requirement.
+The images install into `/opt/venv` using `--require-hashes` and record
+`/opt/python-packages.txt`. ESP-IDF's SDK-managed environment remains separate.
+The C and Rust validators share `tests/python-smoke/`; changes there select both
+images for native AMD64 and ARM64 CI validation.
+
 ### Zephyr SDK
 
 The SDK uses upstream minimal and individual GNU toolchain archives, verified

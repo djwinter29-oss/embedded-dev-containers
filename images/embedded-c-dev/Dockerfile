@@ -3,23 +3,24 @@ FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# OS tools receive security fixes on clean rebuilds; gem dependencies are locked.
+# OS tools receive security fixes on clean rebuilds; other inputs are pinned.
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates cmake cppcheck gcc-arm-none-eabi \
-        gdb-multiarch git ninja-build pkg-config ruby ruby-dev \
+        gdb-multiarch git ninja-build pkg-config python3 python3-venv ruby ruby-dev \
     && rm -rf /var/lib/apt/lists/*
 
 ARG BUNDLER_VERSION=2.6.9
 ARG CEEDLING_VERSION=1.2.3
 ARG GCC_MAJOR=15
-ENV GEM_HOME=/opt/gems \
+ENV VIRTUAL_ENV=/opt/venv \
+    GEM_HOME=/opt/gems \
     BUNDLE_GEMFILE=/opt/ceedling/Gemfile \
     BUNDLE_FROZEN=true \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
-ENV PATH="${GEM_HOME}/bin:${PATH}"
+ENV PATH="${VIRTUAL_ENV}/bin:${GEM_HOME}/bin:${PATH}"
 
 COPY images/embedded-c-dev/Gemfile images/embedded-c-dev/Gemfile.lock /opt/ceedling/
 # hadolint ignore=DL3028
@@ -36,6 +37,12 @@ RUN test "$(gcc -dumpversion)" = "${GCC_MAJOR}" \
     && mkdir -p /workspaces \
     && chown developer:developer /workspaces
 
+COPY images/embedded-c-dev/requirements.lock /tmp/requirements.lock
+RUN python3 -m venv "${VIRTUAL_ENV}" \
+    && pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock \
+    && pip freeze > /opt/python-packages.txt \
+    && rm /tmp/requirements.lock
+
 USER 1000:1000
 WORKDIR /workspaces
 
@@ -45,7 +52,7 @@ ARG VCS_REF=unknown
 ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="embedded-c-dev" \
-      org.opencontainers.image.description="Portable embedded C/C++ development with Ceedling, Unity, CMock and GNU Arm tools. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-c-dev/README.md" \
+      org.opencontainers.image.description="Portable embedded C/C++ development with Ceedling, Unity, CMock, GNU Arm tools and Python test tools. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-c-dev/README.md" \
       org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-c-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \

@@ -12,8 +12,8 @@ release gives all images the same version and source commit.
 | `ghcr.io/djwinter29-oss/pico-dev` | Raspberry Pi Pico SDK, Arm GNU, Rust, picotool, OpenOCD and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev) | [Pico SDK, Rust and tools](images/pico-dev/README.md) |
 | `ghcr.io/djwinter29-oss/stm32-dev` | STM32 Arm GNU, ST-LINK, OpenOCD, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev) | [Arm GNU, ST-LINK and Rust](images/stm32-dev/README.md) |
 | `ghcr.io/djwinter29-oss/esp-idf-dev` | ESP32 ESP-IDF, Xtensa/RISC-V toolchains, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev) | [ESP-IDF and Rust](images/esp-idf-dev/README.md) |
-| `ghcr.io/djwinter29-oss/embedded-c-dev` | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev) | [C/C++ build and tests](images/embedded-c-dev/README.md) |
-| `ghcr.io/djwinter29-oss/embedded-rust-dev` | Embedded Rust, native tests and Cortex-M/RISC-V cross-compilation | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev) | [Rust host tests and targets](images/embedded-rust-dev/README.md) |
+| `ghcr.io/djwinter29-oss/embedded-c-dev` | Portable C/C++, Ceedling, Unity, CMock, GNU Arm tools and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev) | [C/C++ build and tests](images/embedded-c-dev/README.md) |
+| `ghcr.io/djwinter29-oss/embedded-rust-dev` | Embedded Rust, native tests, Cortex-M/RISC-V cross-compilation and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev) | [Rust host tests and targets](images/embedded-rust-dev/README.md) |
 
 These images are implemented and independently buildable; stable publication
 is repository-wide and maintainer-controlled. Toolchain pins live in each

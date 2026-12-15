@@ -65,6 +65,8 @@ def affected_images(paths):
         if any(
             path.startswith((f"images/{name}/", f"tests/{name.removesuffix('-dev')}-smoke/"))
             or path == f"scripts/validate-{name.removesuffix('-dev')}.sh"
+            or (name in ("embedded-c-dev", "embedded-rust-dev")
+                and path.startswith("tests/python-smoke/"))
             for path in paths
         )
     ]

@@ -7,6 +7,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates gdb-multiarch git libssl-dev pkg-config \
+        python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 ARG RUST_VERSION=1.100.1
@@ -25,8 +26,16 @@ RUN test "$(rustc --version | cut -d ' ' -f 2)" = "${RUST_VERSION}" \
 # Toolchains stay shared and read-only; dependency caches belong to the user.
 ENV CARGO_HOME=/home/developer/.cargo \
     RUSTUP_AUTO_INSTALL=0 \
+    VIRTUAL_ENV=/opt/venv \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
+ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+COPY images/embedded-rust-dev/requirements.lock /tmp/requirements.lock
+RUN python3 -m venv "${VIRTUAL_ENV}" \
+    && pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock \
+    && pip freeze > /opt/python-packages.txt \
+    && rm /tmp/requirements.lock
 
 USER 1000:1000
 WORKDIR /workspaces
@@ -37,7 +46,7 @@ ARG VCS_REF=unknown
 ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="embedded-rust-dev" \
-      org.opencontainers.image.description="Embedded Rust development with Cortex-M/RISC-V targets, Clippy, rustfmt and LLVM tools. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-rust-dev/README.md" \
+      org.opencontainers.image.description="Embedded Rust development with Cortex-M/RISC-V targets, Clippy, rustfmt, LLVM tools and Python test tools. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-rust-dev/README.md" \
       org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/embedded-rust-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \

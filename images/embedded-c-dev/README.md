@@ -50,6 +50,12 @@ The [Dockerfile](Dockerfile) declares the base image, host compiler, Ceedling
 and Bundler pins. Unity and CMock are bundled with Ceedling.
 [Gemfile.lock](Gemfile.lock) freezes transitive Ruby versions and gem checksums.
 Other build tools come from Ubuntu packages and can change with security updates.
+
+Python test tools are version- and hash-locked in
+[requirements.lock](requirements.lock), with direct pins in
+[requirements.in](requirements.in). They run from `/opt/venv`, which is on `PATH`
+in shells and CI. The installed Python inventory is `/opt/python-packages.txt`.
+
 Installed gem and OS package inventories are in `/opt/ruby-packages.txt` and
 `/opt/os-packages.txt`. Pin the published image digest when exact OS tool
 versions matter.
@@ -67,6 +73,7 @@ each architecture. It does not contain Zephyr, west, Rust or ESP-IDF.
 | Ceedling, Unity and CMock | Native C unit testing and mock generation |
 | cppcheck | C/C++ static analysis |
 | `gdb-multiarch` | Debugging tools for supported architectures |
+| pytest, pytest-timeout, pyserial and Ruff | Python test automation, serial communication and linting |
 
 ## Limitations
 
@@ -155,6 +162,9 @@ docker run --rm --init \
 
 Validation checks the tools, executes two Unity tests using generated CMock
 expectations, runs a C++ smoke executable, and compiles freestanding C for Cortex-M3.
+It also checks Python dependency consistency, runs Ruff and exercises a pyserial
+loopback through pytest with timeout support; this does not test physical serial
+hardware.
 It copies fixtures into a temporary writable directory rather than modifying
 the source mount.
 

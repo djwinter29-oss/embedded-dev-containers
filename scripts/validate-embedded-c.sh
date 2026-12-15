@@ -14,6 +14,11 @@ ninja --version
 arm-none-eabi-gcc --version
 ceedling version
 bundle check
+python3 --version
+python3 -m pip check
+ruff check --no-cache "$repo_root/tests/python-smoke"
+pytest -q --timeout=10 -p no:cacheprovider \
+    --rootdir "$repo_root/tests/python-smoke" "$repo_root/tests/python-smoke"
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -25,4 +30,4 @@ g++ -std=c++17 -Wall -Wextra -Werror cpp_smoke.cpp -o cpp-smoke
 arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb -ffreestanding -Wall -Wextra -Werror \
     -Isrc -c src/control.c -o control-arm.o
 test -s control-arm.o
-echo "Ceedling/Unity/CMock, native C++ execution and Arm compilation passed."
+echo "Ceedling/Unity/CMock, native C++ execution, Arm compilation and Python tool validation passed."

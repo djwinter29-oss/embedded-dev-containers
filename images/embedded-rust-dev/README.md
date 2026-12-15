@@ -47,6 +47,11 @@ The [Dockerfile](Dockerfile) declares the digest-pinned official Rust base
 image and toolchain components. Host build and debugging tools come from
 Debian packages and can change with security updates.
 
+Python test tools are version- and hash-locked in
+[requirements.lock](requirements.lock), with direct pins in
+[requirements.in](requirements.in). They run from `/opt/venv`, which is on `PATH`
+in shells and CI. The installed Python inventory is `/opt/python-packages.txt`.
+
 Toolchains are shared read-only under `/usr/local/rustup`; normal Cargo
 caches belong to the `developer` user, not root. Rustup verifies downloaded
 toolchain components against its pinned release manifest. Installed toolchain
@@ -65,6 +70,7 @@ each architecture. Examples use a POSIX shell; on Windows, run them in WSL2.
 | LLVM tools | Binary inspection |
 | Host C/C++ compiler, pkg-config and OpenSSL development headers | Building native project dependencies |
 | `gdb-multiarch` | Debugging tools for supported architectures |
+| pytest, pytest-timeout, pyserial and Ruff | Python test automation, serial communication and linting |
 
 Installed bare-metal targets:
 
@@ -143,7 +149,10 @@ docker run --rm --init \
 
 Validation executes two native CRC-8 tests, runs Clippy with warnings denied,
 checks formatting, and produces optimized `no_std` libraries for all four
-targets. It copies fixtures into a temporary writable directory.
+targets. It also checks Python dependency consistency, runs Ruff and exercises
+a pyserial loopback through pytest with timeout support; this does not test
+physical serial hardware. Rust fixtures are copied into a temporary writable
+directory.
 
 ## Versioning and references
 
