@@ -24,7 +24,7 @@ After a stable release has been published:
 
 ```sh
 OWNER=djwinter29-oss
-VERSION=1.0.0-gcc15-ceedling1.2.3
+VERSION=1.2.3  # Example: choose an available repository release.
 IMAGE="ghcr.io/$OWNER/embedded-c-dev:$VERSION"
 docker pull "$IMAGE"
 ```
@@ -39,7 +39,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/embedded-c-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-c-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag embedded-c-dev:local .
 ```
 
@@ -151,7 +151,7 @@ From the repository root, build the image and run the validation script:
 ```sh
 docker buildx build --load \
   --file images/embedded-c-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-c-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag embedded-c-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -165,8 +165,8 @@ the source mount.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). Release tag:
-`embedded-c-dev/v1.0.0-gcc15-ceedling1.2.3`. Use the shared **Publish images**
-workflow; only manual promotion updates this package's `latest`. See the root
+This image shares the repository release version: `v1.2.3` publishes it as
+`embedded-c-dev:1.2.3` alongside all other images. Only explicit promotion
+updates `latest`. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.

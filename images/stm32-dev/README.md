@@ -23,7 +23,7 @@ After a stable release has been published, pull its versioned tag:
 
 ```sh
 OWNER=djwinter29-oss
-VERSION=1.0.0-arm13.3.rel1-rust1.100.1
+VERSION=1.2.3  # Example: choose an available repository release.
 IMAGE="ghcr.io/$OWNER/stm32-dev:$VERSION"
 docker pull "$IMAGE"
 ```
@@ -38,7 +38,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/stm32-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/stm32-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag stm32-dev:local .
 IMAGE=stm32-dev:local
 ```
@@ -241,7 +241,7 @@ used by CI:
 ```sh
 docker buildx build --load \
   --file images/stm32-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/stm32-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag stm32-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -254,7 +254,8 @@ flash a board or test USB access.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). See the root
+This image shares the repository release version: `v1.2.3` publishes it as
+`stm32-dev:1.2.3` alongside all other images. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution

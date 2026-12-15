@@ -25,7 +25,7 @@ Use a versioned tag after the image has been released:
 ```sh
 # Set this to the lowercase owner of your GitHub repository.
 OWNER=djwinter29-oss
-VERSION=1.1.0-zephyr4.5.0-sdk1.0.1
+VERSION=1.2.3  # Example: choose an available repository release.
 IMAGE="ghcr.io/$OWNER/zephyr-dev:$VERSION"
 docker pull "$IMAGE"
 ```
@@ -41,7 +41,7 @@ Build from the repository root if you do not want to pull from GHCR:
 ```sh
 docker buildx build --load \
   --file images/zephyr-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/zephyr-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --build-arg SOURCE_URL="https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner)" \
   --build-arg VCS_REF="$(git rev-parse HEAD)" \
   --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -262,7 +262,7 @@ jobs:
           persist-credentials: false
       - name: Build with the development image
         env:
-          IMAGE: ghcr.io/OWNER/zephyr-dev:1.1.0-zephyr4.5.0-sdk1.0.1
+          IMAGE: ghcr.io/OWNER/zephyr-dev:1.2.3 # Choose an available repository release.
         run: |
           docker run --rm --init \
             --user "$(id -u):$(id -g)" \
@@ -295,7 +295,8 @@ architectures.
 
 ## Versioning and references
 
-The current image version is recorded in [version](version). See the root
+This image shares the repository release version: `v1.2.3` publishes it as
+`zephyr-dev:1.2.3` alongside all other images. See the root
 [README](../../README.md) for shared release policy,
 [contributing](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution details.

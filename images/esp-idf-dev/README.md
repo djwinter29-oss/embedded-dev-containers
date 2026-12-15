@@ -24,7 +24,7 @@ After a stable release has been published, pull its versioned tag:
 
 ```sh
 OWNER=djwinter29-oss
-VERSION=1.0.0-idf5.5.6-rust1.100.1
+VERSION=1.2.3  # Example: choose an available repository release.
 IMAGE="ghcr.io/$OWNER/esp-idf-dev:$VERSION"
 docker pull "$IMAGE"
 ```
@@ -39,7 +39,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/esp-idf-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/esp-idf-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag esp-idf-dev:local .
 ```
 
@@ -51,7 +51,7 @@ pass it through BuildKit's secret mechanism:
 docker buildx build --load \
   --secret id=github_token,env=GITHUB_TOKEN \
   --file images/esp-idf-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/esp-idf-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag esp-idf-dev:local .
 ```
 
@@ -218,7 +218,7 @@ From the repository root, build the image and run the validation script:
 ```sh
 docker buildx build --load \
   --file images/esp-idf-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/esp-idf-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag esp-idf-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -231,7 +231,8 @@ board or test serial access. The image is large (about 7.6 GB on ARM64).
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). See the root
+This image shares the repository release version: `v1.2.3` publishes it as
+`esp-idf-dev:1.2.3` alongside all other images. See the root
 [README](../../README.md) for shared release policy,
 [CONTRIBUTING](../../CONTRIBUTING.md) for maintenance guidance, and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for redistribution
