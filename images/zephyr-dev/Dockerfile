@@ -105,9 +105,11 @@ RUN west config zephyr.base zephyr
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="zephyr-dev" \
-      org.opencontainers.image.description="Zephyr development and Ztest/Twister testing with Arm, RISC-V, Xtensa (ESP32) and x86 toolchains" \
+      org.opencontainers.image.description="Zephyr development and Ztest/Twister testing with Arm, RISC-V, Xtensa (ESP32) and x86 toolchains. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/zephyr-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/zephyr-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

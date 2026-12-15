@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -79,6 +80,23 @@ def matrix_for(names):
     }
 
 
+def image_annotations(name, revision, labels):
+    documentation = (
+        f"https://github.com/{os.environ['GITHUB_REPOSITORY']}"
+        f"/blob/{revision}/images/{name}/README.md"
+    )
+    if labels.get("org.opencontainers.image.documentation") != documentation:
+        raise ValueError(f"{name}: documentation must reference this image's README at {revision}")
+    description = labels.get("org.opencontainers.image.description")
+    if (not isinstance(description, str) or not 1 <= len(description) <= 512
+            or documentation not in description or "\n" in description or "\r" in description):
+        raise ValueError(f"{name}: description must include the README URL and fit GHCR's 512-character limit")
+    return {
+        "org.opencontainers.image.description": description,
+        "org.opencontainers.image.documentation": documentation,
+    }
+
+
 def registry_manifest(image, reference):
     repository = image.removeprefix("ghcr.io/")
     credentials = f"{os.environ['GITHUB_ACTOR']}:{os.environ['GH_TOKEN']}"
@@ -117,6 +135,7 @@ def release_candidates(directory, version, revision):
     for name in IMAGES:
         image = f"ghcr.io/{os.environ['GITHUB_REPOSITORY_OWNER'].lower()}/{name}"
         platforms = {}
+        annotations = None
         for architecture in ("amd64", "arm64"):
             record = json.loads((directory / f"{name}-{architecture}.json").read_text())
             expected = {
@@ -129,17 +148,27 @@ def release_candidates(directory, version, revision):
             if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
                 raise ValueError(f"{name}/{architecture}: invalid staging digest")
             platforms[f"linux/{architecture}"] = digest
-        candidates[name] = {"image": image, "platforms": platforms}
+            current_annotations = image_annotations(name, revision, record["annotations"])
+            if annotations is not None and current_annotations != annotations:
+                raise ValueError(f"{name}: platform documentation annotations disagree")
+            annotations = current_annotations
+        candidates[name] = {"image": image, "platforms": platforms, "annotations": annotations}
     return candidates
 
 
-def matching_platforms(manifest, platforms):
+def matching_manifest(manifest, candidate):
     entries = manifest.get("manifests", [])
     actual = {
         f"{entry['platform']['os']}/{entry['platform']['architecture']}": entry["digest"]
         for entry in entries
     }
-    return len(entries) == len(platforms) and actual == platforms
+    return (
+        len(entries) == len(candidate["platforms"]) and actual == candidate["platforms"]
+        and all(
+            manifest.get("annotations", {}).get(key) == value
+            for key, value in candidate["annotations"].items()
+        )
+    )
 
 
 def publish_release(tag, revision, directory, promote_latest=False):
@@ -149,8 +178,10 @@ def publish_release(tag, revision, directory, promote_latest=False):
     # Check every image before changing any stable tag; retry only identical candidates.
     for name, candidate in candidates.items():
         existing[name] = registry_manifest(candidate["image"], version)
-        if existing[name] and not matching_platforms(existing[name][1], candidate["platforms"]):
-            raise ValueError(f"{candidate['image']}:{version} already exists with different images")
+        if existing[name] and not matching_manifest(existing[name][1], candidate):
+            raise ValueError(
+                f"{candidate['image']}:{version} already exists with different images or documentation"
+            )
 
     manifest = {"version": version, "revision": revision, "images": {}}
     for name, candidate in candidates.items():
@@ -158,13 +189,16 @@ def publish_release(tag, revision, directory, promote_latest=False):
         reference = f"{image}:{version}"
         result = existing[name]
         if result is None:
-            subprocess.run([
-                "docker", "buildx", "imagetools", "create", "--tag", reference,
-                *(f"{image}@{digest}" for digest in candidate["platforms"].values()),
-            ], check=True)
+            command = ["docker", "buildx", "imagetools", "create", "--tag", reference]
+            for key, value in candidate["annotations"].items():
+                command.extend(["--annotation", f"index:{key}={value}"])
+            command.extend(f"{image}@{digest}" for digest in candidate["platforms"].values())
+            subprocess.run(command, check=True)
             result = registry_manifest(image, version)
-        if result is None or not matching_platforms(result[1], candidate["platforms"]):
-            raise RuntimeError(f"{reference}: published manifest does not match validated platforms")
+        if result is None or not matching_manifest(result[1], candidate):
+            raise RuntimeError(
+                f"{reference}: published manifest does not match validated platforms or documentation"
+            )
         manifest["images"][name] = {
             "reference": reference, "digest": result[0], "platforms": candidate["platforms"],
         }
@@ -210,6 +244,9 @@ def main():
     metadata = commands.add_parser("metadata")
     metadata.add_argument("image", choices=IMAGES)
     metadata.add_argument("--release-tag", default="")
+    annotations = commands.add_parser("annotations")
+    annotations.add_argument("image", choices=IMAGES)
+    annotations.add_argument("revision")
     release = commands.add_parser("release")
     release.add_argument("tag")
     publish = commands.add_parser("publish-release")
@@ -219,6 +256,9 @@ def main():
     publish.add_argument("--promote-latest", action="store_true")
     commands.add_parser("matrix")
     args = parser.parse_args()
+    if args.command == "annotations":
+        print(json.dumps(image_annotations(args.image, args.revision, json.load(sys.stdin))))
+        return
     if args.command == "metadata":
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         write_outputs(image_metadata(

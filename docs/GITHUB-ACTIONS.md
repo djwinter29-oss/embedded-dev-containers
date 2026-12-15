@@ -121,6 +121,26 @@ The action produces `<image>:validation` and exposes its version and lowercase
 GHCR image name. It does not publish. Build-only credentials use BuildKit secrets.
 Source revision and timestamp labels remain after tool installation layers.
 
+## Per-image documentation in GHCR
+
+GHCR does not provide a supported per-package README override for images in a
+monorepo; its rendered README may still come from the linked repository root.
+Each image instead includes its own README URL in the plain-text
+`org.opencontainers.image.description` and in OCI
+`org.opencontainers.image.documentation` metadata. Dev and release publishing
+copy these fields into multi-platform index annotations, which GHCR uses for
+the package description. Descriptions are validated against GHCR's
+512-character limit.
+
+CI pins these URLs to the image's source commit, so the guide matches the
+published version. Local builds default `DOCUMENTATION_REF` to `main`; pass a
+commit SHA as that build argument to pin local documentation too. The
+`org.opencontainers.image.source` label remains the repository URL to preserve
+package association and access permissions. Existing published versions are
+not rewritten; the metadata takes effect on subsequent publications.
+
+See [GitHub's container metadata documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#labelling-container-images).
+
 ## Image selection and workflow changes
 
 The selector ignores Markdown paths and maps shared inputs to all images.

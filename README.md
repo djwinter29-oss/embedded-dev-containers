@@ -23,6 +23,10 @@ above open this repository's package pages. Set `OWNER` to the lowercase GitHub 
 owner when pulling a published image; forks publish under their own owner and
 have different package pages.
 
+Package descriptions include a link to the corresponding image README. GHCR
+does not support choosing a separate rendered package README within a monorepo;
+see [per-image documentation metadata](docs/GITHUB-ACTIONS.md#per-image-documentation-in-ghcr).
+
 Each image guide is the source of truth for its environment, build and run
 examples, and image-specific validation. The images target `linux/amd64` and
 `linux/arm64`; CI validates each on its native architecture. Linux Docker Engine,

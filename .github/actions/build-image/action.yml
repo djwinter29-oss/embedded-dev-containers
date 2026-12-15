@@ -55,6 +55,7 @@ runs:
           IMAGE_VERSION=${{ steps.metadata.outputs.version }}
           SOURCE_URL=https://github.com/${{ github.repository }}
           VCS_REF=${{ steps.metadata.outputs.revision }}
+          DOCUMENTATION_REF=${{ steps.metadata.outputs.revision }}
           BUILD_DATE=${{ steps.metadata.outputs.created }}
         cache-from: type=gha,scope=${{ inputs.image-name }}-${{ inputs.architecture }}
         cache-to: type=gha,mode=max,scope=${{ inputs.image-name }}-${{ inputs.architecture }}

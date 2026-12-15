@@ -107,9 +107,11 @@ WORKDIR /workspaces
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/djwinter29-oss/embedded-dev-containers
 ARG VCS_REF=unknown
+ARG DOCUMENTATION_REF=main
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="esp-idf-dev" \
-      org.opencontainers.image.description="ESP32 family development with ESP-IDF, Xtensa and RISC-V toolchains, esptool, Rust (espup), Ceedling and pytest" \
+      org.opencontainers.image.description="ESP32 family development with ESP-IDF, Xtensa and RISC-V toolchains, esptool, Rust (espup), Ceedling and pytest. README: ${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/esp-idf-dev/README.md" \
+      org.opencontainers.image.documentation="${SOURCE_URL}/blob/${DOCUMENTATION_REF}/images/esp-idf-dev/README.md" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.url="${SOURCE_URL}" \
       org.opencontainers.image.licenses="MIT" \

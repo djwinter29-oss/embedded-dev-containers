@@ -108,9 +108,12 @@ jobs:
             echo "::error::Registry did not return a valid staging digest."
             exit 1
           fi
+          docker image inspect "$IMAGE_NAME:validation" --format '{{json .Config.Labels}}' |
+            python3 scripts/ci-images.py annotations "$IMAGE_NAME" "$REVISION" > annotations.json
           jq -n --arg image "$IMAGE" --arg architecture "$ARCHITECTURE" \
             --arg version "$VERSION" --arg revision "$REVISION" --arg digest "$digest" \
-            '{image: $image, architecture: $architecture, version: $version, revision: $revision, digest: $digest}' \
+            --slurpfile annotations annotations.json \
+            '{image: $image, architecture: $architecture, version: $version, revision: $revision, digest: $digest, annotations: $annotations[0]}' \
             > "$IMAGE_NAME-$ARCHITECTURE.json"
       - name: Record validated platform digest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

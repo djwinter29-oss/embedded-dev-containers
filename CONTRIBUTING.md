@@ -243,6 +243,10 @@ Before the first publish, configure the GitHub environments and package:
   repository-wide releases; do not add image-scoped version files or tags.
 - Add appropriate dependency update configuration and document supported hosts,
   exact significant versions, usage, test coverage and redistribution terms.
+- Include the image-specific README URL in its OCI description and documentation
+  labels, with `DOCUMENTATION_REF` defaulting to `main`. CI pins it to the source
+  commit and publishes the same metadata on multi-platform indexes; see
+  [GHCR documentation metadata](docs/GITHUB-ACTIONS.md#per-image-documentation-in-ghcr).
 - Mark the image implemented in the README only after end-to-end validation.
 
 Do not install Ceedling in `zephyr-dev`. The `embedded-c-dev` image owns
