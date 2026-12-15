@@ -73,10 +73,28 @@ run them in WSL2. Hardware access instructions below assume Linux Docker Engine.
 | Rust and Cargo | Cortex-M firmware cross-compilation |
 | Clippy, rustfmt and LLVM tools | Rust linting, formatting and binary inspection |
 | Ceedling, Unity and CMock | Native C unit testing and mock generation |
-| pytest, pytest-timeout, pyserial and Ruff | Python test automation, serial communication and linting |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
 
 Installed Rust targets are `thumbv6m-none-eabi`, `thumbv7m-none-eabi`,
 `thumbv7em-none-eabihf` and `thumbv8m.main-none-eabihf`.
+
+Common Python tools run from `/opt/venv`; Requests and PyYAML type stubs are
+included. Chromium lives at `/opt/ms-playwright`; Firefox, WebKit and desktop
+browsers are not installed. Keep projects with incompatible Python pins in
+separate virtual environments.
+
+Use host `gcov` for host GCC output and `arm-none-eabi-gcov` for Arm GNU output.
+Collecting coverage data from firmware requires project/target-specific support;
+the shared coverage smoke test exercises native C only.
 
 ## Limitations
 
@@ -249,8 +267,11 @@ docker run --rm --init \
 ```
 
 Validation checks the tool versions, compiles C and Rust smoke targets, runs
-Ceedling and pytest, and confirms the ST-LINK/OpenOCD tools launch. It does not
-flash a board or test USB access.
+Ceedling and pytest, and confirms the ST-LINK/OpenOCD tools launch. Shared checks
+exercise Python analysis/coverage, local HTTP/YAML, serial loopback, HID
+enumeration, editable packaging and actual headless Chromium rendering.
+Native C checks exercise formatting, static analysis and coverage reports.
+Validation does not flash a board, test USB access or collect target-board coverage.
 
 ## Versioning and references
 

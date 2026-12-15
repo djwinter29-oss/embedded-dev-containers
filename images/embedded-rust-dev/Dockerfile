@@ -6,8 +6,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates gdb-multiarch git libssl-dev pkg-config \
-        python3 python3-venv \
+        build-essential ca-certificates gdb-multiarch git libssl-dev libudev1 \
+        libusb-1.0-0 nodejs pkg-config python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 ARG RUST_VERSION=1.100.1
@@ -17,7 +17,6 @@ RUN test "$(rustc --version | cut -d ' ' -f 2)" = "${RUST_VERSION}" \
         thumbv6m-none-eabi thumbv7m-none-eabi thumbv7em-none-eabihf \
         riscv32imac-unknown-none-elf \
     && rustup show > /opt/rust-toolchain.txt \
-    && dpkg-query -W > /opt/os-packages.txt \
     && groupadd --gid 1000 developer \
     && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash developer \
     && mkdir -p /workspaces /home/developer/.cargo \
@@ -27,6 +26,7 @@ RUN test "$(rustc --version | cut -d ' ' -f 2)" = "${RUST_VERSION}" \
 ENV CARGO_HOME=/home/developer/.cargo \
     RUSTUP_AUTO_INSTALL=0 \
     VIRTUAL_ENV=/opt/venv \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
@@ -34,7 +34,10 @@ ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 COPY images/embedded-rust-dev/requirements.lock /tmp/requirements.lock
 RUN python3 -m venv "${VIRTUAL_ENV}" \
     && pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/* \
     && pip freeze > /opt/python-packages.txt \
+    && dpkg-query -W > /opt/os-packages.txt \
     && rm /tmp/requirements.lock
 
 USER 1000:1000

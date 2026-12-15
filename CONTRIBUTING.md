@@ -89,14 +89,13 @@ configuration; do not write authenticated index URLs into lock files. Without
 `--upgrade`, uv prefers existing locked versions. Zephyr's inputs reference an
 exact source commit; update them when Zephyr moves. Do not edit generated hashes.
 
-### Standalone Python test tools
+### Common development tools
 
-Embedded C and Rust images keep independent `requirements.in` and
-`requirements.lock` files, following the Pico, STM32 and ESP-IDF pattern.
-Use the pinned uv installation above to regenerate the C and Rust locks:
+All images keep independent `requirements.in` and `requirements.lock` files.
+Use the pinned uv installation above to regenerate the standalone tool locks:
 
 ```sh
-for image in embedded-c-dev embedded-rust-dev; do
+for image in pico-dev stm32-dev esp-idf-dev embedded-c-dev embedded-rust-dev; do
   /tmp/embedded-lock-tools/bin/uv --no-config pip compile \
     --index-url https://pypi.org/simple \
     --python-version 3.11 --universal --generate-hashes --no-emit-index-url \
@@ -106,12 +105,36 @@ done
 ```
 
 The minimum Python target accounts for the Rust image's Debian base; universal
-locks also support the C image's newer Ubuntu Python. Keep direct tool pins
+locks also support the Ubuntu images' newer Python. Keep direct tool pins
 consistent unless an image has a documented compatibility requirement.
+Update Zephyr's common pins too, using its separate recipe above so its pinned
+upstream requirements remain included. Omit `--upgrade` when retaining existing
+transitive pins is intended.
 The images install into `/opt/venv` using `--require-hashes` and record
 `/opt/python-packages.txt`. ESP-IDF's SDK-managed environment remains separate.
-The C and Rust validators share `tests/python-smoke/`; changes there select both
-images for native AMD64 and ARM64 CI validation.
+
+Pyright uses distribution-provided Node.js rather than downloading a runtime.
+Playwright installs only Chromium's headless shell and its FFmpeg runtime into
+`/opt/ms-playwright`, readable by the non-root user. Browser revisions come from
+the hash-locked Playwright distribution, but browser archives are fetched by its
+installer and do not have separate repository-maintained checksum locks.
+LLVM analysis tools and Chromium increase image size; do not install additional
+browser engines unless they are needed and validated.
+
+All image validators run `scripts/validate-python.sh` against
+`tests/python-smoke/`. This exercises Ruff lint/format checks, mypy, Pyright,
+pytest/coverage, serial loopback, local HTTP/YAML, HID bindings, editable builds
+and real headless Chromium rendering. HID enumeration is not physical-device
+access validation. Changes to the helper or fixtures select all images for
+native AMD64 and ARM64 CI validation.
+
+C-capable images also run `scripts/validate-c-tools.sh` against
+`tests/c-tools-smoke/`. It checks clang-format, clang-tidy and cppcheck, then
+compiles and runs a host GCC coverage fixture through gcov, LCOV/genhtml and
+gcovr, requiring full line coverage. Changes select only C-capable images.
+Use each cross-compiler's matching gcov for its output; native smoke coverage
+does not validate firmware instrumentation, target data extraction or Twister
+coverage collection. Keep these shared inputs registered in the image selector.
 
 ### Zephyr SDK
 

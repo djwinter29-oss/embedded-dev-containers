@@ -86,6 +86,16 @@ Cross-running an AMD64 container on ARM64 is not the supported test path.
 | SDK QEMU | Emulated target execution and testing |
 | SDK OpenOCD and esptool | Debugging and flashing tools for supported targets |
 | Git, host C/C++ compilers, Python and devicetree tools | Host builds and Zephyr development/test dependencies |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
 
 The source workspace is at `/opt/zephyrproject`. Its resolved upstream manifest
 (also listing optional, unfetched projects) is recorded in
@@ -93,6 +103,13 @@ The source workspace is at `/opt/zephyrproject`. Its resolved upstream manifest
 
 The non-root `developer` user (UID/GID `1000:1000`) has no sudo and starts in
 `/workspaces`. The Python virtual environment is on `PATH` in both shells and CI.
+Requests and PyYAML type stubs are included. Chromium lives at
+`/opt/ms-playwright`; Firefox, WebKit and desktop browsers are not installed.
+Keep projects with incompatible Python pins in separate virtual environments.
+
+Use host `gcov` for host GCC output, and the SDK's matching
+`<toolchain>-gcov` for SDK-generated coverage data. The common coverage
+smoke test validates native C, not coverage collection from Zephyr boards.
 
 ### Limitations
 
@@ -282,7 +299,12 @@ docker run --rm --init \
 The script verifies non-root operation, versions/toolchain availability, Python
 dependency consistency, native Hello World execution, Arm, RISC-V and ESP32/
 S2/S3/C3 builds, and two Ztest/FFF test cases actually executed on both
-`native_sim` and QEMU. It rejects skipped-only Twister runs. `VALIDATION_JOBS`
+`native_sim` and QEMU. Shared checks exercise Python analysis, tests/coverage,
+local HTTP/YAML, serial loopback, HID enumeration, editable packaging and actual
+headless Chromium rendering. Native C checks exercise formatting, static
+analysis and coverage reports; they do not collect target-board coverage.
+Physical HID/serial access is not tested.
+It rejects skipped-only Twister runs. `VALIDATION_JOBS`
 defaults to 2 for modest hosts. CI runs the same script on both native
 architectures.
 

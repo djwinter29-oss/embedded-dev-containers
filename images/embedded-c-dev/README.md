@@ -51,7 +51,7 @@ and Bundler pins. Unity and CMock are bundled with Ceedling.
 [Gemfile.lock](Gemfile.lock) freezes transitive Ruby versions and gem checksums.
 Other build tools come from Ubuntu packages and can change with security updates.
 
-Python test tools are version- and hash-locked in
+Python development tools are version- and hash-locked in
 [requirements.lock](requirements.lock), with direct pins in
 [requirements.in](requirements.in). They run from `/opt/venv`, which is on `PATH`
 in shells and CI. The installed Python inventory is `/opt/python-packages.txt`.
@@ -71,9 +71,25 @@ each architecture. It does not contain Zephyr, west, Rust or ESP-IDF.
 | GNU Arm cross-compiler | Freestanding C cross-compilation for Arm targets |
 | CMake and Ninja | Build configuration and compilation |
 | Ceedling, Unity and CMock | Native C unit testing and mock generation |
-| cppcheck | C/C++ static analysis |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
 | `gdb-multiarch` | Debugging tools for supported architectures |
-| pytest, pytest-timeout, pyserial and Ruff | Python test automation, serial communication and linting |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
+
+Requests and PyYAML type stubs are included. Chromium lives at
+`/opt/ms-playwright`; Firefox, WebKit and desktop browsers are not installed.
+Keep projects with incompatible Python pins in separate virtual environments.
+
+Use host `gcov` for host GCC output and `arm-none-eabi-gcov` for GNU Arm output.
+Collecting coverage data from firmware requires project/target-specific support;
+the shared coverage smoke test exercises native C only.
 
 ## Limitations
 
@@ -162,9 +178,11 @@ docker run --rm --init \
 
 Validation checks the tools, executes two Unity tests using generated CMock
 expectations, runs a C++ smoke executable, and compiles freestanding C for Cortex-M3.
-It also checks Python dependency consistency, runs Ruff and exercises a pyserial
-loopback through pytest with timeout support; this does not test physical serial
-hardware.
+Shared checks exercise C formatting, static analysis and coverage reports;
+Python dependency consistency, Ruff, mypy, Pyright and pytest coverage; local
+HTTP/YAML, serial loopback, HID enumeration, editable packaging and actual
+headless Chromium rendering. They do not test physical HID/serial access or
+collect target-board coverage.
 It copies fixtures into a temporary writable directory rather than modifying
 the source mount.
 

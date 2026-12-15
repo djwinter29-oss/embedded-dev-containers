@@ -7,8 +7,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates cmake curl gdb-multiarch git \
-        libusb-1.0-0 ninja-build openocd pkg-config python3 python3-venv \
+        build-essential ca-certificates clang-format clang-tidy cmake cppcheck curl \
+        gdb-multiarch git lcov libudev1 libusb-1.0-0 ninja-build nodejs \
+        openocd pkg-config python3 python3-venv \
         ruby ruby-dev stlink-tools xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
@@ -58,6 +59,7 @@ RUN set -eu; \
 ARG BUNDLER_VERSION=2.6.9
 ARG CEEDLING_VERSION=1.2.3
 ENV VIRTUAL_ENV=/opt/venv \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
     GEM_HOME=/opt/gems \
     BUNDLE_GEMFILE=/opt/ceedling/Gemfile \
     BUNDLE_FROZEN=true \
@@ -75,6 +77,8 @@ RUN gem install --no-document bundler --version "${BUNDLER_VERSION}" \
     && bundle list > /opt/ruby-packages.txt \
     && python3 -m venv "${VIRTUAL_ENV}" \
     && pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock \
+    && playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/* \
     && pip freeze > /opt/python-packages.txt \
     && rm /tmp/requirements.lock \
     && dpkg-query -W > /opt/os-packages.txt \

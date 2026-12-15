@@ -12,13 +12,11 @@ g++ --version
 cmake --version
 ninja --version
 arm-none-eabi-gcc --version
+arm-none-eabi-gcov --version
 ceedling version
 bundle check
-python3 --version
-python3 -m pip check
-ruff check --no-cache "$repo_root/tests/python-smoke"
-pytest -q --timeout=10 -p no:cacheprovider \
-    --rootdir "$repo_root/tests/python-smoke" "$repo_root/tests/python-smoke"
+bash "$repo_root/scripts/validate-python.sh"
+bash "$repo_root/scripts/validate-c-tools.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

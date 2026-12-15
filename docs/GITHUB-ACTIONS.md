@@ -22,6 +22,8 @@ Relevant pull requests and pushes to `main` run Hadolint, actionlint, shell
 syntax checks, and the image-selector/release tests. A path selector chooses
 affected images for native AMD64 and ARM64 build/validation jobs. Changes to
 shared build or release infrastructure select all images.
+Shared Python tooling helpers/fixtures also select all images; shared C tooling
+helpers/fixtures select only C-capable images.
 
 Weekly scheduled builds bypass BuildKit's cache to check clean rebuilds.
 Validation never logs in to GHCR or publishes images. Markdown-only changes

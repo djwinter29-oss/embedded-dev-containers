@@ -7,6 +7,9 @@ if [[ $(id -u) == 0 ]]; then
     exit 1
 fi
 
+bash "$repo_root/scripts/validate-python.sh"
+bash "$repo_root/scripts/validate-c-tools.sh"
+
 # ESP-IDF's exporter is not nounset-safe.
 set +u
 # shellcheck disable=SC1091
@@ -17,7 +20,9 @@ cmake --version
 ninja --version
 esptool.py version
 xtensa-esp32s3-elf-gcc --version
+xtensa-esp32s3-elf-gcov --version
 riscv32-esp-elf-gcc --version
+riscv32-esp-elf-gcov --version
 openocd --version
 rustc --version
 cargo +esp --version

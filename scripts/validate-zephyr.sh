@@ -20,9 +20,12 @@ for toolchain in arm-zephyr-eabi riscv64-zephyr-elf x86_64-zephyr-elf \
     xtensa-espressif_esp32_zephyr-elf xtensa-espressif_esp32s2_zephyr-elf \
     xtensa-espressif_esp32s3_zephyr-elf; do
     "$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcc" --version
+    "$ZEPHYR_SDK_INSTALL_DIR/gnu/$toolchain/bin/$toolchain-gcov" --version
 done
 esptool version
 python -m pip check
+bash "$repo_root/scripts/validate-python.sh"
+bash "$repo_root/scripts/validate-c-tools.sh"
 
 jobs=${VALIDATION_JOBS:-2}
 export CMAKE_BUILD_PARALLEL_LEVEL="$jobs"

@@ -30,6 +30,8 @@ SHARED_PATHS = (
     ".github/workflows/publish.yml",
     ".github/workflows/publish-dev.yml",
     "scripts/ci-images.py",
+    "scripts/validate-python.sh",
+    "tests/python-smoke/",
 )
 
 
@@ -65,8 +67,9 @@ def affected_images(paths):
         if any(
             path.startswith((f"images/{name}/", f"tests/{name.removesuffix('-dev')}-smoke/"))
             or path == f"scripts/validate-{name.removesuffix('-dev')}.sh"
-            or (name in ("embedded-c-dev", "embedded-rust-dev")
-                and path.startswith("tests/python-smoke/"))
+            or (name != "embedded-rust-dev"
+                and (path == "scripts/validate-c-tools.sh"
+                     or path.startswith("tests/c-tools-smoke/")))
             for path in paths
         )
     ]

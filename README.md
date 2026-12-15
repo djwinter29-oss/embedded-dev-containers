@@ -23,6 +23,11 @@ Examples use this repository's published packages. Forks publish under their
 own lowercase owner; replace `djwinter29-oss` in image references when using a
 fork's packages.
 
+All images include Python linting/type checking, test/coverage tools, serial/HID
+libraries, HTTP/YAML helpers, packaging tools and headless Chromium testing.
+C-capable images also include C/C++ formatting, static analysis and native
+coverage tools. See each image's component table for details.
+
 Package descriptions include a link to the corresponding image README. GHCR
 does not support choosing a separate rendered package README within a monorepo;
 see [per-image documentation metadata](docs/GITHUB-ACTIONS.md#per-image-documentation-in-ghcr).

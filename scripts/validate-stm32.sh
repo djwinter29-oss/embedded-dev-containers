@@ -10,6 +10,7 @@ fi
 cmake --version
 ninja --version
 arm-none-eabi-gcc --version
+arm-none-eabi-gcov --version
 gdb-multiarch --version
 openocd --version
 st-flash --version
@@ -18,6 +19,8 @@ st-util --version
 rustc --version
 ceedling version
 pytest --version
+bash "$repo_root/scripts/validate-python.sh"
+bash "$repo_root/scripts/validate-c-tools.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

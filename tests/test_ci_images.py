@@ -27,11 +27,18 @@ class ImageSelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(ci.affected_images([path]), ["embedded-c-dev"])
 
-    def test_python_smoke_changes_rebuild_both_consumers(self):
-        self.assertEqual(
-            ci.affected_images(["tests/python-smoke/test_smoke.py"]),
-            ["embedded-c-dev", "embedded-rust-dev"],
-        )
+    def test_python_tool_changes_rebuild_all_consumers(self):
+        for path in ("tests/python-smoke/test_smoke.py", "scripts/validate-python.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(ci.affected_images([path]), list(ci.IMAGES))
+
+    def test_c_tool_changes_rebuild_only_c_consumers(self):
+        for path in ("tests/c-tools-smoke/main.c", "scripts/validate-c-tools.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    ci.affected_images([path]),
+                    [name for name in ci.IMAGES if name != "embedded-rust-dev"],
+                )
 
     def test_shared_changes_rebuild_all_images(self):
         self.assertEqual(

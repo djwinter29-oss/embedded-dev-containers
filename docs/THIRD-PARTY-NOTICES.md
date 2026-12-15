@@ -17,6 +17,10 @@ It does not replace the terms of software installed in a container.
 | Zephyr modules | Pinned upstream repositories in `/opt/zephyrproject/zephyr/west.yml`; retain each fetched project's licence and notices |
 | Zephyr SDK, GNU toolchains, QEMU, OpenOCD and libraries | [SDK source and release](https://github.com/zephyrproject-rtos/sdk-ng/tree/v1.0.1); component-specific licences, including GPL/LGPL and runtime exceptions where applicable |
 | Python packages | Per-image [requirements locks](../images/); package metadata and licence files under `/opt/venv/lib/python*/site-packages`. `esptool` is GPL-2.0-or-later and is installed unmodified from PyPI |
+| GCC/gcov, LCOV and gcovr | [GCC copying conditions](https://gcc.gnu.org/onlinedocs/gcc/Copying.html), [LCOV](https://github.com/linux-test-project/lcov) and [gcovr](https://github.com/gcovr/gcovr); retain package licences and corresponding-source information |
+| clang-format, clang-tidy and cppcheck | [LLVM licensing](https://llvm.org/docs/DeveloperPolicy.html#license) and [cppcheck source/licence](https://github.com/danmar/cppcheck); distribution copyright files are under `/usr/share/doc/*/copyright` |
+| Node.js | [Node.js source and third-party licences](https://github.com/nodejs/node/blob/main/LICENSE); distribution package notices apply |
+| Playwright, Chromium headless shell and FFmpeg | [Playwright](https://github.com/microsoft/playwright) (Apache-2.0); [Chromium licensing](https://chromium.googlesource.com/chromium/src/+/main/LICENSE); [FFmpeg legal information](https://ffmpeg.org/legal.html). Retain bundled notices under `/opt/ms-playwright` and Playwright's installed driver package; review the actual downloaded builds' redistribution terms |
 | Espressif HAL (`hal_espressif`) | Pinned in the Zephyr manifest; includes Apache-2.0 and other component licences. Proprietary Wi-Fi/Bluetooth blobs are not bundled |
 
 Upstream packages have different redistribution obligations. In particular,

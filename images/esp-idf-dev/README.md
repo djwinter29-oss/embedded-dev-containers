@@ -87,7 +87,28 @@ run them in WSL2. Hardware access instructions below assume Linux Docker Engine.
 | Rust and Cargo | RISC-V builds and Xtensa builds with the toolchain installed by espup |
 | Clippy, rustfmt and LLVM tools | Rust linting, formatting and binary inspection |
 | Ceedling, Unity and CMock | Native C unit testing and mock generation |
-| pytest, pytest-timeout, pyserial and Ruff | Separate hash-locked Python test automation, serial communication and linting |
+| gcov, LCOV and gcovr | Native C coverage capture and HTML/JSON reports |
+| clang-format | C/C++ formatting |
+| clang-tidy and cppcheck | C/C++ static analysis |
+| Ruff, mypy and Pyright | Python linting, formatting and type checking |
+| pytest, pytest-timeout and pytest-cov | Python tests, timeouts and coverage |
+| Requests, Flask and PyYAML | HTTP clients, diagnostic dashboards and configuration |
+| pyserial and hidapi | Serial and USB HID host libraries |
+| Hatchling, hatch-vcs and editables | Wheel/editable builds and VCS-based package versioning |
+| Playwright and headless Chromium | Browser-based testing |
+| Node.js | Distribution-provided runtime for Pyright |
+
+Common Python tools run from `/opt/venv`; Requests and PyYAML type stubs are
+included. Sourcing ESP-IDF's exporter activates the SDK's separate environment.
+Use `/opt/venv/bin/python3` for common Python libraries in that shell, or use a
+fresh shell for the common tool commands. Keep projects with incompatible
+Python pins in separate virtual environments.
+
+Chromium lives at `/opt/ms-playwright`; Firefox, WebKit and desktop browsers
+are not installed. Use host `gcov` for host GCC output and the matching
+ESP-IDF compiler's `gcov` for firmware coverage. Collecting coverage data from
+firmware requires project/target-specific support; the shared coverage smoke
+test exercises native C only.
 
 ## Limitations
 
@@ -227,8 +248,13 @@ docker run --rm --init \
 ```
 
 Validation builds a hello-world IDF app for esp32, esp32s3 and esp32c3; builds
-Rust for Xtensa and RISC-V; and runs Ceedling and pytest. It does not flash a
-board or test serial access. Allow ample disk space for the SDK and toolchains.
+Rust for Xtensa and RISC-V; and runs Ceedling and pytest. Before activating the
+SDK environment, shared checks exercise Python analysis/coverage, local
+HTTP/YAML, serial loopback, HID enumeration, editable packaging and actual
+headless Chromium rendering, plus native C formatting, static analysis and
+coverage reports. Validation does not flash a board, test physical HID/serial
+access or collect target-board coverage. Allow ample disk space for the SDK
+and toolchains.
 
 ## Versioning and references
 
