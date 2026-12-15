@@ -19,7 +19,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-images
+  group: >-
+    publish-images-${{
+      startsWith(github.event.release.tag_name || inputs.release_tag, 'zephyr-dev/') && 'zephyr-dev' ||
+      startsWith(github.event.release.tag_name || inputs.release_tag, 'pico-dev/') && 'pico-dev' ||
+      startsWith(github.event.release.tag_name || inputs.release_tag, 'stm32-dev/') && 'stm32-dev' ||
+      startsWith(github.event.release.tag_name || inputs.release_tag, 'esp-idf-dev/') && 'esp-idf-dev' ||
+      startsWith(github.event.release.tag_name || inputs.release_tag, 'embedded-c-dev/') && 'embedded-c-dev' ||
+      startsWith(github.event.release.tag_name || inputs.release_tag, 'embedded-rust-dev/') && 'embedded-rust-dev' ||
+      github.run_id
+    }}
   cancel-in-progress: false
 
 jobs:

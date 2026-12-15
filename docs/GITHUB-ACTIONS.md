@@ -58,6 +58,14 @@ with no image-input changes since that image's previous release are skipped;
 manual dispatch bypasses this no-change check. Release builds bypass the
 BuildKit cache and use the `ghcr-release` environment.
 
+Publishing concurrency is scoped to the image: different images can release
+in parallel and receive separate deployment approvals. Runs for the same image
+share a concurrency group, including across release versions. GitHub allows one
+running and one pending run per group; a newer pending run replaces an older
+pending run. Avoid queueing multiple releases of the same image.
+For manual dispatch, select `main` to use the current workflow; the release tag
+input still determines the image source commit.
+
 The workflow publishes architecture-specific images only after each native
 build and validator pass. Once both are available, it creates the immutable
 version and SemVer alias tags. It moves `latest` only when `promote_latest` is
