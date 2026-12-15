@@ -1,17 +1,17 @@
 name: Publish images
-run-name: Release ${{ github.event.release.tag_name || inputs.release_tag }}
+run-name: Release ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing IMAGE/vVERSION tag for zephyr-dev, pico-dev, stm32-dev, esp-idf-dev, embedded-c-dev or embedded-rust-dev"
+        description: Existing repository vMAJOR.MINOR.PATCH tag; releases all six images
         type: string
         required: true
       promote_latest:
-        description: Also move latest to this validated release
+        description: Also move latest for all six validated images
         type: boolean
         default: false
 
@@ -19,106 +19,58 @@ permissions:
   contents: read
 
 concurrency:
-  group: >-
-    publish-images-${{
-      startsWith(github.event.release.tag_name || inputs.release_tag, 'zephyr-dev/') && 'zephyr-dev' ||
-      startsWith(github.event.release.tag_name || inputs.release_tag, 'pico-dev/') && 'pico-dev' ||
-      startsWith(github.event.release.tag_name || inputs.release_tag, 'stm32-dev/') && 'stm32-dev' ||
-      startsWith(github.event.release.tag_name || inputs.release_tag, 'esp-idf-dev/') && 'esp-idf-dev' ||
-      startsWith(github.event.release.tag_name || inputs.release_tag, 'embedded-c-dev/') && 'embedded-c-dev' ||
-      startsWith(github.event.release.tag_name || inputs.release_tag, 'embedded-rust-dev/') && 'embedded-rust-dev' ||
-      github.run_id
-    }}
+  group: publish-images
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (!github.event.release.prerelease && !github.event.release.draft &&
-       (startsWith(github.event.release.tag_name, 'zephyr-dev/v') ||
-        startsWith(github.event.release.tag_name, 'embedded-c-dev/v') ||
-        startsWith(github.event.release.tag_name, 'pico-dev/v') ||
-        startsWith(github.event.release.tag_name, 'stm32-dev/v') ||
-        startsWith(github.event.release.tag_name, 'esp-idf-dev/v') ||
-        startsWith(github.event.release.tag_name, 'embedded-rust-dev/v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       ref: ${{ steps.verify.outputs.commit }}
+      tag: ${{ steps.select.outputs.tag }}
       version: ${{ steps.verify.outputs.version }}
-      semver: ${{ steps.verify.outputs.semver }}
-      image: ${{ steps.verify.outputs.image }}
-      latest: ${{ steps.verify.outputs.latest }}
-      name: ${{ steps.select.outputs.name }}
-      changed: ${{ steps.changed.outputs.changed }}
+      matrix: ${{ steps.verify.outputs.matrix }}
     steps:
-      - name: Select a release tag, never an arbitrary branch
+      - name: Select a stable repository release tag
         id: select
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$RELEASE_TAG" =~ ^(zephyr-dev|pico-dev|stm32-dev|esp-idf-dev|embedded-c-dev|embedded-rust-dev)/v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$ ]]; then
-            echo "::error::Expected a registered IMAGE/vVERSION release tag."
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected vMAJOR.MINOR.PATCH without suffixes or leading zeroes."
             exit 1
           fi
           echo "ref=refs/tags/$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "name=${RELEASE_TAG%%/*}" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.select.outputs.ref }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify release ancestry and version
+      - name: Verify default-branch ancestry and select every image
         id: verify
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          RELEASE_TAG: ${{ steps.select.outputs.tag }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          PROMOTE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_latest }}
-          IMAGE_NAME: ${{ steps.select.outputs.name }}
         run: |
           set -euo pipefail
           if ! git merge-base --is-ancestor HEAD "origin/$DEFAULT_BRANCH"; then
             echo "::error::Release commit must be on the default branch."
             exit 1
           fi
-          version=$(cat "images/$IMAGE_NAME/version")
-          if [[ "$RELEASE_TAG" != "$IMAGE_NAME/v$version" ]]; then
-            echo "::error::Release tag does not match the image version file."
-            exit 1
-          fi
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          python3 scripts/ci-images.py metadata "$IMAGE_NAME"
-          echo "latest=$PROMOTE_LATEST" >> "$GITHUB_OUTPUT"
-      - name: Skip release events with no image changes since the previous tag
-        id: changed
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
-          IMAGE_NAME: ${{ steps.select.outputs.name }}
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            python3 scripts/ci-images.py release-changed "$IMAGE_NAME" "$RELEASE_TAG"
-          fi
+          python3 scripts/ci-images.py release "$RELEASE_TAG"
 
-  publish-platform:
+  stage-platform:
     needs: prepare
-    if: needs.prepare.outputs.changed == 'true'
-    environment: ghcr-release
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            architecture: amd64
-          - runner: ubuntu-24.04-arm
-            architecture: arm64
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -127,61 +79,99 @@ jobs:
           ref: ${{ needs.prepare.outputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/build-image
+        id: build
         with:
-          image-name: ${{ needs.prepare.outputs.name }}
+          image-name: ${{ matrix.image }}
           architecture: ${{ matrix.architecture }}
           no-cache: "true"
-      - name: Authenticate to GHCR
+          release-tag: ${{ needs.prepare.outputs.tag }}
+      - name: Authenticate to GHCR for staging
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push the exact image that passed validation
+      - name: Stage the exact image that passed validation
         env:
-          IMAGE: ${{ needs.prepare.outputs.image }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          SEMVER: ${{ needs.prepare.outputs.semver }}
+          IMAGE: ${{ steps.build.outputs.image }}
+          IMAGE_NAME: ${{ matrix.image }}
           ARCHITECTURE: ${{ matrix.architecture }}
-          IMAGE_NAME: ${{ needs.prepare.outputs.name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          REVISION: ${{ needs.prepare.outputs.ref }}
         run: |
           set -euo pipefail
-          for tag in "$VERSION" "$SEMVER"; do
-            if docker buildx imagetools inspect "$IMAGE:$tag" > /dev/null 2>&1; then
-              echo "::error::$IMAGE:$tag already exists; release tags are immutable. Bump the version."
-              exit 1
-            fi
-          done
-          docker tag "$IMAGE_NAME:validation" "$IMAGE:$VERSION-$ARCHITECTURE"
-          docker push "$IMAGE:$VERSION-$ARCHITECTURE"
+          candidate="$IMAGE:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCHITECTURE"
+          docker tag "$IMAGE_NAME:validation" "$candidate"
+          docker push "$candidate"
+          digest=$(docker buildx imagetools inspect "$candidate" --format '{{json .Manifest}}' | jq -er '.digest')
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Registry did not return a valid staging digest."
+            exit 1
+          fi
+          jq -n --arg image "$IMAGE" --arg architecture "$ARCHITECTURE" \
+            --arg version "$VERSION" --arg revision "$REVISION" --arg digest "$digest" \
+            '{image: $image, architecture: $architecture, version: $version, revision: $revision, digest: $digest}' \
+            > "$IMAGE_NAME-$ARCHITECTURE.json"
+      - name: Record validated platform digest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-digest-${{ matrix.image }}-${{ matrix.architecture }}
+          path: ${{ matrix.image }}-${{ matrix.architecture }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
-  publish-manifest:
-    needs: [prepare, publish-platform]
-    if: needs.prepare.outputs.changed == 'true'
+  publish-release:
+    needs: [prepare, stage-platform]
     environment: ghcr-release
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish multi-platform version and optionally latest
+      - name: Download all twelve validated digest records
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-digest-*
+          merge-multiple: true
+          path: release-digests
+      - name: Publish all shared-version manifests and record digests
         env:
-          IMAGE: ${{ needs.prepare.outputs.image }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          SEMVER: ${{ needs.prepare.outputs.semver }}
-          PROMOTE_LATEST: ${{ needs.prepare.outputs.latest }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          REVISION: ${{ needs.prepare.outputs.ref }}
+          PROMOTE_LATEST: ${{ github.event_name == 'workflow_dispatch' && inputs.promote_latest }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:$SEMVER" \
-            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
-          if [[ "$PROMOTE_LATEST" == true ]]; then
-            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
-          fi
-          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          options=()
+          if [[ "$PROMOTE_LATEST" == true ]]; then options+=(--promote-latest); fi
+          python3 scripts/ci-images.py publish-release \
+            "$RELEASE_TAG" "$REVISION" release-digests "${options[@]}"
+      - name: Retain release manifest and notes for recovery
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-summary
+          path: |
+            release-manifest.json
+            release-notes.md
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: Create the repository GitHub Release
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$RELEASE_TAG" --verify-tag \
+            --title "$RELEASE_TAG" --notes-file release-notes.md release-manifest.json

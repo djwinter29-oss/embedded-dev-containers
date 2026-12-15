@@ -1,7 +1,7 @@
 # GitHub Actions and workflows
 
 This guide describes the repository's automation. See
-[CONTRIBUTING](../CONTRIBUTING.md) for release and maintenance procedures.
+[CONTRIBUTING](../CONTRIBUTING.md#releases) for release and maintenance procedures.
 
 ## Workflow overview
 
@@ -9,92 +9,122 @@ This guide describes the repository's automation. See
 | --- | --- | --- |
 | [Validate images](../.github/workflows/validate.yml) | Pull requests, pushes to `main`, manual dispatch, weekly schedule | Run static checks and build/test affected images. Does not publish packages. |
 | [Publish dev images](../.github/workflows/publish-dev.yml) | Changes to image inputs on `main`, or manual dispatch on `main` | Build and validate development images, then publish immutable commit tags and the moving `dev` tag. |
-| [Publish images](../.github/workflows/publish.yml) | Published GitHub Releases, or manual dispatch with a release tag | Verify a release, build and validate both platforms, then publish version tags and optionally `latest`. |
+| [Publish images](../.github/workflows/publish.yml) | Push `vMAJOR.MINOR.PATCH`, or manual dispatch with an existing root release tag | Build/test all six images on both platforms, stage candidates, then approve one shared-version release. |
 
 The workflows use the shared
 [build-image composite action](../.github/actions/build-image/action.yml).
-Image selection and release metadata are handled by
-[`scripts/ci-images.py`](../scripts/ci-images.py).
+[scripts/ci-images.py](../scripts/ci-images.py) owns the image registry,
+path selection, tag parsing, OCI metadata and release digest verification.
 
 ## Validate images
 
-The workflow runs on relevant pull requests and pushes to `main`; its path
-filters cover image inputs, tests, scripts, the shared action, the three
-workflows, and `.dockerignore`. It also supports manual dispatch and runs a
-weekly scheduled validation.
+Relevant pull requests and pushes to `main` run Hadolint, actionlint, shell
+syntax checks, and the image-selector/release tests. A path selector chooses
+affected images for native AMD64 and ARM64 build/validation jobs. Changes to
+shared build or release infrastructure select all images.
 
-The lint job runs Hadolint, actionlint, shell syntax checks, and tests for the
-image selector. The image job runs only when the selector finds affected
-images. It uses native AMD64 and ARM64 runners, and scheduled builds bypass
-BuildKit's layer cache to check clean rebuilds. Validation never logs in to
-GHCR or publishes images.
-
-Markdown-only changes are excluded from image selection, so README edits do
-not trigger expensive builds. Root README and documentation-only changes are
-not in the workflow's path filters.
+Weekly scheduled builds bypass BuildKit's cache to check clean rebuilds.
+Validation never logs in to GHCR or publishes images. Markdown-only changes
+are excluded from image selection; root README/documentation-only changes
+are outside the workflow's path filters.
 
 ## Publish dev images
 
-Changes to image inputs on `main` select affected images and build each on
-native AMD64 and ARM64 runners. Manual dispatch is restricted to `main` and
-selects all registered images. The publishing jobs use the `ghcr-dev`
-environment and package-write permission.
+Changes to image inputs on `main` build affected images on both native
+architectures. Manual dispatch is restricted to `main` and selects all images.
+Publishing uses the `ghcr-dev` environment and package-write permission.
 
-After both architectures pass validation, the workflow publishes
-`dev-<12-character-commit>-amd64` and `dev-<12-character-commit>-arm64`
-platform tags, then assembles the multi-platform `dev-<12-character-commit>`
-tag and moves the `dev` tag to it. This workflow never moves `latest`.
+Validated images receive `dev-<12-character-commit>-amd64` and
+`dev-<12-character-commit>-arm64` tags. The final job creates the multi-platform
+`dev-<12-character-commit>` tag and moves `dev`. Development OCI version labels
+use `dev-<12-character-commit>`. This workflow never moves `latest`.
 
 ## Publish images
 
-A published, non-draft, non-prerelease GitHub Release can publish only a
-registered image-scoped tag such as `pico-dev/v1.0.0-sdk2.3.0-arm13.3.rel1`.
-Manual dispatch accepts the same tag format and can optionally promote the
-release to `latest`.
+### Start a release
 
-Before building, the workflow verifies that the tag matches the image's
-`version` file and points to a commit on the default branch. Release events
-with no image-input changes since that image's previous release are skipped;
-manual dispatch bypasses this no-change check. Release builds bypass the
-BuildKit cache and use the `ghcr-release` environment.
+After merging reviewed changes, push an unused annotated tag on `main`:
 
-Publishing concurrency is scoped to the image: different images can release
-in parallel and receive separate deployment approvals. Runs for the same image
-share a concurrency group, including across release versions. GitHub allows one
-running and one pending run per group; a newer pending run replaces an older
-pending run. Avoid queueing multiple releases of the same image.
-For manual dispatch, select `main` to use the current workflow; the release tag
-input still determines the image source commit.
+```sh
+git fetch origin main
+git tag -a v1.2.3 origin/main -m "Release 1.2.3"
+git push origin v1.2.3
+```
 
-The workflow publishes architecture-specific images only after each native
-build and validator pass. Once both are available, it creates the immutable
-version and SemVer alias tags. It moves `latest` only when `promote_latest` is
-selected during manual dispatch. Release and dev publication workflows scope
-package-write permission to their publishing jobs.
+`1.2.3` is an example, not a claim that the release exists. Choose a version
+unused across all packages, including legacy aliases. No image version files
+need updating. A tag push starts the workflow; **do not create a GitHub Release
+first**. GitHub Release publication no longer triggers builds.
 
-For environment protection, tag requirements, and step-by-step release
-instructions, see [CONTRIBUTING: Releases](../CONTRIBUTING.md#releases).
+### Build, stage, approve, publish
+
+1. **Prepare:** validate the stable `vMAJOR.MINOR.PATCH` format and require the
+   tagged commit to be on the default branch. Generate the complete six-image,
+   two-architecture matrix. No changed-path filtering applies to releases.
+2. **Stage:** twelve native jobs rebuild without BuildKit layer caching and run
+   their image validators. After each passes, push its exact local image to
+   `candidate-<run-id>-<attempt>-<arch>` in GHCR. Package writes at this stage
+   happen before approval; no stable tags are created.
+3. **Record:** each staging job uploads a small JSON artifact with its image,
+   architecture, version, source commit and registry digest, retained for 30 days.
+4. **Approve:** after all twelve staging jobs pass, approve the single
+   `publish-release` deployment in `ghcr-release` using **Review deployments**.
+   The environment must have required reviewers configured to enforce approval.
+5. **Publish:** verify all digest records and preflight all six version tags.
+   Existing tags must contain the exact same platform digests (for failed-job
+   retries), otherwise publishing fails. Create each multi-platform `1.2.3`
+   tag from its recorded digests and verify both platforms.
+6. **Record the release:** retain notes and digest metadata in a `release-summary`
+   artifact for 30 days, then create one GitHub Release for `v1.2.3`, with source
+   revision and image digests in its notes and attached `release-manifest.json`.
+
+Every image uses the same version and source commit. Toolchain pins remain
+image-specific. Pinned dependencies improve repeatability, but OS updates can
+change rebuilds; pull by digest for an identical artifact.
+
+### Recovery, promotion and protection
+
+- Releases share one concurrency group. Wait for the current release to finish
+  before starting another: GitHub retains only one running and one pending run
+  and replaces older pending runs.
+- GHCR publication is not atomic across six packages. Re-run failed jobs only
+  to reuse candidate digest records. Do not overwrite conflicting version tags;
+  use a new version if rebuilding produces different digests.
+- If only GitHub Release creation failed, download `release-summary` and finish
+  the notes/assets manually rather than rebuilding the release.
+- To recover a missing automatic run, use **Actions > Publish images > Run
+  workflow**, select `main`, and enter the existing root tag. This rebuilds all
+  images; avoid dispatching a tag whose run is already active or successful.
+- Manual dispatch can optionally promote all six `latest` tags after every
+  versioned manifest is verified. Tag-push releases leave `latest` unchanged.
+- Only the final job receives contents-write permission to create a GitHub
+  Release. Staging and final publishing jobs receive package-write permission;
+  validation/prepare jobs do not.
+- Configure `ghcr-release` to allow `v*` tags and `main` dispatches. Protect the
+  default branch and release tags. Set GHCR package visibility explicitly.
+- Candidate manifests back released platform digests. Do not delete successful
+  staging package versions while a release references them; only clean up
+  abandoned, unreferenced candidates.
+
+Existing image-scoped releases remain usable but do not trigger this workflow.
+See [migration guidance](../CONTRIBUTING.md#migration-from-image-scoped-releases)
+before the first unified release.
 
 ## Shared build action
 
-The local composite action builds and validates one image on a native runner.
-Its required inputs are the registered image name and architecture
-(`amd64` or `arm64`); `no-cache` optionally bypasses cached layers. It checks
-that the runner architecture matches the requested architecture, reads image
-metadata, builds with the repository root as context, and runs that image's
-validator with the repository mounted read-only.
+The composite action accepts an image name and native architecture; `no-cache`
+requests a clean build and optional `release-tag` selects the shared OCI version.
+It checks the runner architecture, derives metadata, builds from the repository
+root, and runs the validator with the repository mounted read-only.
 
-The action produces a local `<image>:validation` image and exposes its version
-and lowercase GHCR image name as outputs. It does not authenticate to GHCR or
-publish tags; the calling workflow handles publication after validation.
-Build-only credentials are passed as BuildKit secrets.
+The action produces `<image>:validation` and exposes its version and lowercase
+GHCR image name. It does not publish. Build-only credentials use BuildKit secrets.
+Source revision and timestamp labels remain after tool installation layers.
 
 ## Image selection and workflow changes
 
-`scripts/ci-images.py` maps image-specific files to their image and shared
-inputs to all images. The selector ignores Markdown paths for build selection;
-its tests are in `tests/test_ci_images.py`. Keep this mapping and the workflow
-path filters aligned when adding or reorganizing image inputs. When changing a
-workflow or composite action, run actionlint and the selector tests. Follow
-[CONTRIBUTING](../CONTRIBUTING.md) when adding images or changing release
-behavior.
+The selector ignores Markdown paths and maps shared inputs to all images.
+Run actionlint and
+`python3 -m unittest discover -s tests -p test_ci_images.py -v`
+after workflow changes. Keep `IMAGES`, path filters, fixtures and documentation
+consistent when adding an image; follow [CONTRIBUTING](../CONTRIBUTING.md).

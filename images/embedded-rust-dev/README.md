@@ -21,7 +21,7 @@ After a stable release has been published:
 
 ```sh
 OWNER=djwinter29-oss
-VERSION=1.0.0-rust1.100.1
+VERSION=1.2.3  # Example: choose an available repository release.
 IMAGE="ghcr.io/$OWNER/embedded-rust-dev:$VERSION"
 docker pull "$IMAGE"
 ```
@@ -36,7 +36,7 @@ From the repository root, build for the host's architecture:
 ```sh
 docker buildx build --load \
   --file images/embedded-rust-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag embedded-rust-dev:local .
 ```
 
@@ -128,7 +128,7 @@ From the repository root, build the image and run the validation script:
 ```sh
 docker buildx build --load \
   --file images/embedded-rust-dev/Dockerfile \
-  --build-arg IMAGE_VERSION="$(cat images/embedded-rust-dev/version)" \
+  --build-arg IMAGE_VERSION="dev-$(git rev-parse --short=12 HEAD)" \
   --tag embedded-rust-dev:local .
 docker run --rm --init \
   --mount "type=bind,source=$PWD,target=/repo,readonly" \
@@ -141,9 +141,9 @@ targets. It copies fixtures into a temporary writable directory.
 
 ## Versioning and references
 
-The configured image version is recorded in [version](version). Release tag:
-`embedded-rust-dev/v1.0.0-rust1.100.1`. Use the shared **Publish images**
-workflow; `latest` moves only with manual promotion. See the root
+This image shares the repository release version: `v1.2.3` publishes it as
+`embedded-rust-dev:1.2.3` alongside all other images. `latest` moves only with
+explicit promotion. See the root
 [README](../../README.md), [CONTRIBUTING](../../CONTRIBUTING.md) and
 [third-party notices](../../docs/THIRD-PARTY-NOTICES.md) for shared guidance.
 

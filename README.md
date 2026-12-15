@@ -1,25 +1,25 @@
 # embedded-dev-containers
 
-Reusable, independently versioned Docker development environments for embedded
-systems. Each image has its own Dockerfile, dependencies and release version;
-there is no shared base image coupling otherwise independent toolchains.
+Reusable Docker development environments for embedded systems. Each image has
+its own Dockerfile and dependencies, with no shared base image. A repository
+release gives all six images the same version and source commit.
 
 ## Images
 
-| Image | Configured version | Purpose | Package | Guide |
+| Image | Toolchain highlights | Purpose | Package | Guide |
 | --- | --- | --- | --- | --- |
-| `ghcr.io/OWNER/zephyr-dev` | `1.1.0-zephyr4.5.0-sdk1.0.1` | Zephyr builds, Ztest, FFF and Twister | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/zephyr-dev) | [Zephyr SDK and usage](images/zephyr-dev/README.md) |
-| `ghcr.io/OWNER/pico-dev` | `1.0.0-sdk2.3.0-arm13.3.rel1` | Raspberry Pi Pico SDK, Arm GNU, Rust, picotool, OpenOCD and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev) | [Pico SDK, Rust and tools](images/pico-dev/README.md) |
-| `ghcr.io/OWNER/stm32-dev` | `1.0.0-arm13.3.rel1-rust1.100.1` | STM32 Arm GNU, ST-LINK, OpenOCD, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev) | [Arm GNU, ST-LINK and Rust](images/stm32-dev/README.md) |
-| `ghcr.io/OWNER/esp-idf-dev` | `1.0.0-idf5.5.6-rust1.100.1` | ESP32 ESP-IDF, Xtensa/RISC-V toolchains, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev) | [ESP-IDF and Rust](images/esp-idf-dev/README.md) |
-| `ghcr.io/OWNER/embedded-c-dev` | `1.0.0-gcc15-ceedling1.2.3` | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev) | [C/C++ build and tests](images/embedded-c-dev/README.md) |
-| `ghcr.io/OWNER/embedded-rust-dev` | `1.0.0-rust1.100.1` | Embedded Rust, native tests and Cortex-M/RISC-V cross-compilation | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev) | [Rust host tests and targets](images/embedded-rust-dev/README.md) |
+| `ghcr.io/OWNER/zephyr-dev` | Zephyr 4.5.0, SDK 1.0.1 | Zephyr builds, Ztest, FFF and Twister | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/zephyr-dev) | [Zephyr SDK and usage](images/zephyr-dev/README.md) |
+| `ghcr.io/OWNER/pico-dev` | Pico SDK 2.3.0, Arm GNU 13.3.rel1 | Raspberry Pi Pico SDK, Arm GNU, Rust, picotool, OpenOCD and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/pico-dev) | [Pico SDK, Rust and tools](images/pico-dev/README.md) |
+| `ghcr.io/OWNER/stm32-dev` | Arm GNU 13.3.rel1, Rust 1.100.1 | STM32 Arm GNU, ST-LINK, OpenOCD, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/stm32-dev) | [Arm GNU, ST-LINK and Rust](images/stm32-dev/README.md) |
+| `ghcr.io/OWNER/esp-idf-dev` | ESP-IDF 5.5.6, Rust 1.100.1 | ESP32 ESP-IDF, Xtensa/RISC-V toolchains, Rust and pytest | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/esp-idf-dev) | [ESP-IDF and Rust](images/esp-idf-dev/README.md) |
+| `ghcr.io/OWNER/embedded-c-dev` | GCC 15, Ceedling 1.2.3 | Portable C/C++, Ceedling, Unity, CMock and GNU Arm tools | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-c-dev) | [C/C++ build and tests](images/embedded-c-dev/README.md) |
+| `ghcr.io/OWNER/embedded-rust-dev` | Rust 1.100.1 | Embedded Rust, native tests and Cortex-M/RISC-V cross-compilation | [GHCR](https://github.com/djwinter29-oss/embedded-dev-containers/pkgs/container/embedded-rust-dev) | [Rust host tests and targets](images/embedded-rust-dev/README.md) |
 
-These images are implemented and independently releasable; publication is
-maintainer-controlled. Adding or changing files does not publish an image. The
-versions above come from each image's `version` file; package pages may show
-development tags until a stable release is published. The GHCR links above open
-this repository's package pages. Set `OWNER` to the lowercase GitHub repository
+These images are implemented and independently buildable; stable publication
+is repository-wide and maintainer-controlled. The toolchain versions above
+are not container release versions. Package pages may show development or
+legacy image-specific tags until a unified release is published. The GHCR links
+above open this repository's package pages. Set `OWNER` to the lowercase GitHub repository
 owner when pulling a published image; forks publish under their own owner and
 have different package pages.
 
@@ -34,7 +34,7 @@ WSL2.
 
 Choose an image above, then follow its guide for project mounts, run commands,
 and any hardware setup. Check that image's GHCR page for available tags; the
-configured version in the table may not have a stable release yet.
+example release version may not have been published yet.
 
 From your project directory, pull and start a published development image:
 
@@ -57,22 +57,27 @@ hardware access, and host permission details.
 
 ## Versions and releases
 
-The configured version for each image is shown above and stored in
-`images/<image>/version`. A stable release publishes that version and its
-`MAJOR.MINOR.PATCH` alias; both are immutable. `latest` moves only by explicit
-maintainer action.
+Push a repository tag such as `v1.2.3` to release **all six images as `1.2.3`**.
+The tag is the version source of truth; there are no per-image version files or
+toolchain suffixes for new releases. Both architectures of every image are
+built and validated, then one protected deployment approval publishes all six
+multi-platform tags and creates a GitHub Release with their digests.
+Version tags are immutable. `latest` moves only by explicit maintainer action.
 
 | Event | Result |
 | --- | --- |
-| Stable release for `<image>/v<VERSION>` | Publishes the image's versioned tag and SemVer alias |
+| Push `vMAJOR.MINOR.PATCH` | Builds and stages all images, then approval publishes the shared version and one GitHub Release |
 | Push to `main` changing an image | Publishes `dev-<12-char-sha>` and the moving `dev` tag |
 | Pull request matching validation paths | Runs lint for matching paths and validates affected images for build, test, or configuration changes. Root README-only changes do not trigger the workflow |
 | Manual promotion | Moves `latest` to a validated release |
 
-Both native architectures must pass validation before a release or promoted
-`latest` is published. Release-event publishing skips tags with no image-input
-changes since the previous tag; maintainers can dispatch the workflow for a
-validated tag instead. For release steps and GHCR configuration, see
+Unchanged images are rebuilt too. Validated platform images first receive
+run-specific `candidate-*` staging tags; these are not stable release references.
+The shared version guarantees a common source commit, not byte-identical
+rebuilds: OS packages can receive updates. Pin the recorded image digest when
+you need the exact artifact. Existing image-scoped tags remain valid but no
+longer trigger releases. For release steps, partial-publication recovery and
+GHCR configuration, see
 [Contributing: Releases](CONTRIBUTING.md#releases).
 
 ## Validation and maintenance
