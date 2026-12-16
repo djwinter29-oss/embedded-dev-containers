@@ -155,6 +155,103 @@ class PublicationTests(unittest.TestCase):
     def index_for(self, name):
         return {**self.index, "annotations": self.annotations_for(name)}
 
+    def test_github_release_creation_only_on_not_found(self):
+        with mock.patch.dict(os.environ, {
+            "GITHUB_API_URL": "https://api.github.com", "GH_TOKEN": "test-token",
+        }):
+            for status in (404, 401, 403, 429, 500):
+                error = HTTPError("https://api.github.com/example", status, "test", {}, None)
+                with self.subTest(status=status), mock.patch.object(
+                    ci, "urlopen", side_effect=error
+                ), mock.patch.object(ci.subprocess, "run") as gh:
+                    if status == 404:
+                        ci.publish_github_release("v1.2.3")
+                        gh.assert_called_once_with([
+                            "gh", "release", "create", "v1.2.3", "--verify-tag",
+                            "--title", "v1.2.3", "--notes-file", "release-notes.md",
+                            "release-manifest.json",
+                        ], check=True)
+                    else:
+                        with self.assertRaises(HTTPError):
+                            ci.publish_github_release("v1.2.3")
+                        gh.assert_not_called()
+
+    def test_existing_github_release_preserves_notes_and_checks_assets(self):
+        Path("release-manifest.json").write_text('{"revision": "abc"}\n')
+        Path("release-notes.md").write_text("Generated notes\n")
+        release = {"draft": False, "prerelease": False, "body": "Existing notes", "assets": []}
+
+        def response():
+            result = mock.MagicMock()
+            result.__enter__.return_value = io.StringIO(json.dumps(release))
+            return result
+
+        def download(command, check):
+            if command[2] == "download":
+                name = command[command.index("--pattern") + 1]
+                directory = Path(command[command.index("--dir") + 1])
+                (directory / name).write_bytes(Path(name).read_bytes())
+
+        with mock.patch.dict(os.environ, {
+            "GITHUB_API_URL": "https://api.github.com", "GH_TOKEN": "test-token",
+        }), mock.patch.object(ci, "urlopen", side_effect=lambda *args, **kwargs: response()), \
+                mock.patch.object(ci.subprocess, "run", side_effect=download) as gh, \
+                redirect_stdout(io.StringIO()):
+            ci.publish_github_release("v1.2.3")
+            gh.assert_called_once_with([
+                "gh", "release", "upload", "v1.2.3",
+                "release-manifest.json", "release-notes.md",
+            ], check=True)
+
+            release["assets"] = [{"name": "release-manifest.json"}, {"name": "release-notes.md"}]
+            gh.reset_mock()
+            ci.publish_github_release("v1.2.3")
+            self.assertEqual(gh.call_count, 2)
+            self.assertTrue(all(call.args[0][2] == "download" for call in gh.call_args_list))
+
+            def conflicting_download(command, check):
+                download(command, check)
+                if command[command.index("--pattern") + 1] == "release-manifest.json":
+                    Path(command[command.index("--dir") + 1], "release-manifest.json").write_text(
+                        '{"revision": "different"}'
+                    )
+
+            gh.reset_mock(side_effect=True)
+            gh.side_effect = conflicting_download
+            with self.assertRaisesRegex(ValueError, "existing release-manifest.json differs"):
+                ci.publish_github_release("v1.2.3")
+            self.assertTrue(all(call.args[0][2] != "upload" for call in gh.call_args_list))
+
+            release["assets"] = [{"name": "release-notes.md"}]
+
+            def conflicting_notes(command, check):
+                download(command, check)
+                Path(command[command.index("--dir") + 1], "release-notes.md").write_text(
+                    "Different notes\n"
+                )
+
+            gh.reset_mock(side_effect=True)
+            gh.side_effect = conflicting_notes
+            with self.assertRaisesRegex(ValueError, "existing release-notes.md differs"):
+                ci.publish_github_release("v1.2.3")
+            self.assertTrue(all(call.args[0][2] != "upload" for call in gh.call_args_list))
+
+            release["body"] = "Generated notes\n"
+            release["assets"] = []
+            gh.reset_mock(side_effect=True)
+            ci.publish_github_release("v1.2.3")
+            gh.assert_called_once_with([
+                "gh", "release", "upload", "v1.2.3", "release-manifest.json",
+            ], check=True)
+
+            for field in ("draft", "prerelease"):
+                release[field] = True
+                gh.reset_mock()
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "published"):
+                    ci.publish_github_release("v1.2.3")
+                gh.assert_not_called()
+                release[field] = False
+
     def test_missing_or_mismatched_candidate_prevents_publication(self):
         path = self.directory / "zephyr-dev-amd64.json"
         original = json.loads(path.read_text())

@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -259,6 +260,55 @@ def publish_release(tag, revision, directory, promote_latest=False):
     Path("release-notes.md").write_text("\n".join(notes) + "\n")
 
 
+def publish_github_release(tag):
+    release_version(tag)
+    request = Request(
+        f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/releases/tags/{tag}",
+        headers={
+            "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    try:
+        with urlopen(request, timeout=60) as response:
+            release = json.load(response)
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        subprocess.run([
+            "gh", "release", "create", tag, "--verify-tag", "--title", tag,
+            "--notes-file", "release-notes.md", "release-manifest.json",
+        ], check=True)
+        return
+
+    if release["draft"] or release["prerelease"]:
+        raise ValueError(f"{tag}: existing release must be published and not a prerelease")
+
+    assets = {asset["name"] for asset in release["assets"]}
+    required = ["release-manifest.json"]
+    if release["body"] != Path("release-notes.md").read_text():
+        required.append("release-notes.md")
+    missing = []
+    with tempfile.TemporaryDirectory() as directory:
+        for name in required:
+            if name not in assets:
+                missing.append(name)
+                continue
+            subprocess.run([
+                "gh", "release", "download", tag, "--pattern", name, "--dir", directory,
+            ], check=True)
+            existing = (Path(directory) / name).read_bytes()
+            if name == "release-manifest.json":
+                matches = json.loads(existing) == json.loads(Path(name).read_bytes())
+            else:
+                matches = existing == Path(name).read_bytes()
+            if not matches:
+                raise ValueError(f"{tag}: existing {name} differs from generated metadata")
+    if missing:
+        subprocess.run(["gh", "release", "upload", tag, *missing], check=True)
+    print(f"Verified GitHub Release {tag}; existing title and notes preserved", flush=True)
+
+
 def write_outputs(values):
     text = "".join(f"{key}={value}\n" for key, value in values.items())
     if "GITHUB_OUTPUT" in os.environ:
@@ -284,6 +334,8 @@ def main():
     publish.add_argument("revision")
     publish.add_argument("directory", type=Path)
     publish.add_argument("--promote-latest", action="store_true")
+    github_release = commands.add_parser("publish-github-release")
+    github_release.add_argument("tag")
     dev = commands.add_parser("publish-dev")
     dev.add_argument("image", choices=IMAGES)
     dev.add_argument("revision")
@@ -310,6 +362,9 @@ def main():
 
     if args.command == "publish-release":
         publish_release(args.tag, args.revision, args.directory, args.promote_latest)
+        return
+    if args.command == "publish-github-release":
+        publish_github_release(args.tag)
         return
     if args.command == "publish-dev":
         publish_dev(args.image, args.revision, args.directory)

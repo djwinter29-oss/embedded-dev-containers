@@ -86,8 +86,8 @@ git push origin v1.2.3
 
 `1.2.3` is an example, not a claim that the release exists. Choose a version
 unused across all packages, including legacy aliases. No image version files
-need updating. A tag push starts the workflow; **do not create a GitHub Release
-first**. GitHub Release publication no longer triggers builds.
+need updating. A tag push starts the workflow. GitHub Release publication no
+longer triggers builds.
 
 ### Build, stage, approve, publish
 
@@ -111,6 +111,10 @@ first**. GitHub Release publication no longer triggers builds.
 6. **Record the release:** retain notes and digest metadata in a `release-summary`
    artifact for 30 days, then create one GitHub Release for `v1.2.3`, with source
    revision and image digests in its notes and attached `release-manifest.json`.
+   If a published release already exists, preserve its title and notes, attach
+   the manifest and, if its notes differ, attach generated `release-notes.md`.
+   Existing assets must match the generated files; conflicting assets and
+   draft or prerelease releases fail rather than being overwritten.
 
 Every image uses the same version and source commit. Toolchain pins remain
 image-specific. Pinned dependencies improve repeatability, but OS updates can
@@ -144,7 +148,8 @@ flowchart TD
   to reuse candidate digest records. Do not overwrite conflicting version tags;
   use a new version if rebuilding produces different digests.
 - If only GitHub Release creation failed, download `release-summary` and finish
-  the notes/assets manually rather than rebuilding the release.
+  the notes/assets manually rather than rebuilding the release. Rerunning an
+  old tag uses its original workflow, not fixes merged afterwards.
 - To recover a missing automatic run, use **Actions > Publish images > Run
   workflow**, select `main`, and enter the existing root tag. This rebuilds all
   images; avoid dispatching a tag whose run is already active or successful.
