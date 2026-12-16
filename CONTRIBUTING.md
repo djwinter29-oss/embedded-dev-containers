@@ -195,8 +195,8 @@ a published image with different artifacts.
    git push origin "v$VERSION"
    ```
 
-4. The tag push starts **Publish images** automatically. Do not separately
-   publish a GitHub Release or dispatch the same tag. Each native platform
+4. The tag push starts **Publish images** automatically. Do not dispatch the
+   same tag separately. Each native platform
    build is pushed to a run-specific GHCR staging tag, then pulled and validated
    by digest.
 5. Once all platform builds pass, open the workflow's **Review deployments**,
@@ -206,6 +206,8 @@ a published image with different artifacts.
    multi-platform manifests from the recorded staging digests, verifies their
    platforms, and creates a single GitHub Release. Its notes and attached
    `release-manifest.json` record the common source commit and image digests.
+   An existing published release keeps its title and notes; generated notes
+   are attached as `release-notes.md` when they differ.
 7. Check GHCR visibility and add relevant dependency/security changes to the
    generated release notes. The workflow leaves `latest` unchanged by default.
 
@@ -230,7 +232,8 @@ a published image with different artifacts.
   repository version if candidate digests differ.
 - If all images published but GitHub Release creation failed, download the run's
   `release-summary` artifact and complete the GitHub Release manually; do not
-  rebuild or move tags to repair release notes/assets.
+  rebuild or move tags to repair release notes/assets. An old run uses the
+  workflow from its tagged commit, so rerunning it cannot apply a later fix.
 - Manual **Publish images** dispatch on `main` accepts an existing root release
   tag and rebuilds all images. Use it only to recover a missing run or make an
   intentional new attempt, not alongside the automatic tag-push run.
