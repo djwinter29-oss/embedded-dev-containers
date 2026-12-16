@@ -135,9 +135,9 @@ def registry_manifest(image, reference):
         raise
 
 
-def release_candidates(directory, version, revision):
+def release_candidates(directory, version, revision, names=IMAGES):
     candidates = {}
-    for name in IMAGES:
+    for name in names:
         image = f"ghcr.io/{os.environ['GITHUB_REPOSITORY_OWNER'].lower()}/{name}"
         platforms = {}
         annotations = None
@@ -148,7 +148,7 @@ def release_candidates(directory, version, revision):
                 "version": version, "revision": revision,
             }
             if any(record.get(key) != value for key, value in expected.items()):
-                raise ValueError(f"{name}/{architecture}: staging metadata does not match release")
+                raise ValueError(f"{name}/{architecture}: staging metadata does not match publication")
             digest = record.get("digest", "")
             if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
                 raise ValueError(f"{name}/{architecture}: invalid staging digest")
@@ -176,6 +176,35 @@ def matching_manifest(manifest, candidate):
     )
 
 
+def manifest_command(candidate, tags):
+    image = candidate["image"]
+    command = ["docker", "buildx", "imagetools", "create"]
+    for tag in tags:
+        command.extend(["--tag", f"{image}:{tag}"])
+    for key, value in candidate["annotations"].items():
+        command.extend(["--annotation", f"index:{key}={value}"])
+    command.extend(f"{image}@{digest}" for digest in candidate["platforms"].values())
+    return command
+
+
+def publish_dev(name, revision, directory):
+    version = f"dev-{revision[:12]}"
+    candidate = release_candidates(directory, version, revision, (name,))[name]
+    image = candidate["image"]
+    for platform, digest in candidate["platforms"].items():
+        architecture = platform.split("/")[1]
+        subprocess.run([
+            "docker", "buildx", "imagetools", "create", "--prefer-index=false",
+            "--tag", f"{image}:{version}-{architecture}", f"{image}@{digest}",
+        ], check=True)
+    subprocess.run(manifest_command(candidate, (version, "dev")), check=True)
+    for tag in (version, "dev"):
+        result = registry_manifest(image, tag)
+        if result is None or not matching_manifest(result[1], candidate):
+            raise RuntimeError(f"{image}:{tag}: published manifest does not match validated platforms or documentation")
+        print(f"Verified {image}:{tag}@{result[0]}", flush=True)
+
+
 def publish_release(tag, revision, directory, promote_latest=False):
     version = release_version(tag)
     candidates = release_candidates(directory, version, revision)
@@ -194,11 +223,7 @@ def publish_release(tag, revision, directory, promote_latest=False):
         reference = f"{image}:{version}"
         result = existing[name]
         if result is None:
-            command = ["docker", "buildx", "imagetools", "create", "--tag", reference]
-            for key, value in candidate["annotations"].items():
-                command.extend(["--annotation", f"index:{key}={value}"])
-            command.extend(f"{image}@{digest}" for digest in candidate["platforms"].values())
-            subprocess.run(command, check=True)
+            subprocess.run(manifest_command(candidate, (version,)), check=True)
             result = registry_manifest(image, version)
         if result is None or not matching_manifest(result[1], candidate):
             raise RuntimeError(
@@ -259,6 +284,10 @@ def main():
     publish.add_argument("revision")
     publish.add_argument("directory", type=Path)
     publish.add_argument("--promote-latest", action="store_true")
+    dev = commands.add_parser("publish-dev")
+    dev.add_argument("image", choices=IMAGES)
+    dev.add_argument("revision")
+    dev.add_argument("directory", type=Path)
     commands.add_parser("matrix")
     args = parser.parse_args()
     if args.command == "annotations":
@@ -281,6 +310,9 @@ def main():
 
     if args.command == "publish-release":
         publish_release(args.tag, args.revision, args.directory, args.promote_latest)
+        return
+    if args.command == "publish-dev":
+        publish_dev(args.image, args.revision, args.directory)
         return
 
     event_name = os.environ["GITHUB_EVENT_NAME"]

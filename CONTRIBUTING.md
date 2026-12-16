@@ -197,7 +197,8 @@ a published image with different artifacts.
 
 4. The tag push starts **Publish images** automatically. Do not separately
    publish a GitHub Release or dispatch the same tag. Each native platform
-   build is validated, then pushed to a run-specific GHCR staging tag.
+   build is pushed to a run-specific GHCR staging tag, then pulled and validated
+   by digest.
 5. Once all platform builds pass, open the workflow's **Review deployments**,
    select `ghcr-release`, and approve. There is one final publishing job, not
    separate approval gates for each image or architecture.
@@ -219,7 +220,7 @@ a published image with different artifacts.
 - Staging uses `candidate-<run-id>-<attempt>-<arch>` tags and package-write
   permission **before approval**. Only the final `publish-release` job uses
   the protected `ghcr-release` environment and can create GitHub Releases.
-  Staged images are not stable consumer references.
+  Staged images may be unvalidated and are not stable consumer references.
 - All platform builds must succeed before any stable version tag is published.
   GHCR cannot atomically publish all packages: a registry or GitHub API failure
   can leave a partial release. Re-run **failed jobs only** to reuse validated
@@ -243,8 +244,9 @@ a published image with different artifacts.
   published manifest references. Removing a backing platform version can
   break a released multi-platform image.
 - Pushes to `main` publish `dev` and `dev-<sha>` tags for changed images; they
-  never move `latest`. Periodically clean up old `dev-<sha>-<arch>` package
-  versions (for example, retain about the last 10).
+  never move `latest`. Dev builds also push `candidate-dev-*` tags before
+  validation. Clean up only unreferenced candidate and old dev package versions;
+  published indexes depend on their platform digests.
 - The weekly clean validation rebuild detects upstream/package breakage; it
   does not publish or automatically release security updates.
 - Publishing uses `GITHUB_TOKEN` with package-write permission only on publish

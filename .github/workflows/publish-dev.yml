@@ -54,27 +54,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build-image
-        id: build
-        with:
-          image-name: ${{ matrix.image }}
-          architecture: ${{ matrix.architecture }}
       - name: Authenticate to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push the exact image that passed validation
-        env:
-          IMAGE: ${{ steps.build.outputs.image }}
-          IMAGE_NAME: ${{ matrix.image }}
-          ARCHITECTURE: ${{ matrix.architecture }}
-        run: |
-          set -euo pipefail
-          dev_tag="dev-$(git rev-parse --short=12 HEAD)"
-          docker tag "$IMAGE_NAME:validation" "$IMAGE:$dev_tag-$ARCHITECTURE"
-          docker push "$IMAGE:$dev_tag-$ARCHITECTURE"
+      - uses: ./.github/actions/build-image
+        with:
+          image-name: ${{ matrix.image }}
+          architecture: ${{ matrix.architecture }}
+          candidate-tag: candidate-dev-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.architecture }}
+      - name: Record validated platform digest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dev-digest-${{ matrix.image }}-${{ matrix.architecture }}
+          path: ${{ matrix.image }}-${{ matrix.architecture }}.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   publish-manifest:
     needs: [changes, publish-platform]
@@ -98,19 +96,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download validated platform digests
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dev-digest-${{ matrix.image }}-*
+          merge-multiple: true
+          path: dev-digests
       - name: Publish dev-<sha> and move dev
         env:
           IMAGE_NAME: ${{ matrix.image }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$IMAGE_NAME"
-          dev_tag="dev-$(git rev-parse --short=12 HEAD)"
-          docker buildx imagetools inspect "$image:$dev_tag-amd64" --format '{{json .Image.Config.Labels}}' |
-            python3 scripts/ci-images.py annotations "$IMAGE_NAME" "$(git rev-parse HEAD)" > annotations.json
-          description=$(jq -er '."org.opencontainers.image.description"' annotations.json)
-          documentation=$(jq -er '."org.opencontainers.image.documentation"' annotations.json)
-          docker buildx imagetools create --tag "$image:$dev_tag" --tag "$image:dev" \
-            --annotation "index:org.opencontainers.image.description=$description" \
-            --annotation "index:org.opencontainers.image.documentation=$documentation" \
-            "$image:$dev_tag-amd64" "$image:$dev_tag-arm64"
-          docker buildx imagetools inspect "$image:$dev_tag"
+          python3 scripts/ci-images.py publish-dev "$IMAGE_NAME" "$(git rev-parse HEAD)" dev-digests

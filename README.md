@@ -76,8 +76,8 @@ Version tags are immutable. `latest` moves only by explicit maintainer action.
 | Pull request matching validation paths | Runs lint for matching paths and validates affected images for build, test, or configuration changes. Root README-only changes do not trigger the workflow |
 | Manual promotion | Moves `latest` to a validated release |
 
-Unchanged images are rebuilt too. Validated platform images first receive
-run-specific `candidate-*` staging tags; these are not stable release references.
+Unchanged images are rebuilt too. Platform images are pushed to run-specific
+`candidate-*` staging tags before validation; these are not stable release references.
 The shared version guarantees a common source commit, not byte-identical
 rebuilds: OS packages can receive updates. Pin the recorded image digest when
 you need the exact artifact. Existing image-scoped tags remain valid but no

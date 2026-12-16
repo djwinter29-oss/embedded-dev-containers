@@ -29,6 +29,18 @@ Weekly scheduled builds bypass BuildKit's cache to check clean rebuilds.
 Validation never logs in to GHCR or publishes images. Markdown-only changes
 are excluded from image selection; root README/documentation-only changes
 are outside the workflow's path filters.
+Image builds start only when selection finds images and static checks pass.
+
+```mermaid
+flowchart TD
+    trigger["Pull request, main push, manual dispatch, or schedule"]
+    trigger --> select["Select affected images"]
+    trigger --> lint["Run static checks"]
+    select --> changes{"Any images selected?"}
+    changes -- Yes --> builds["Build and validate on native AMD64 and ARM64"]
+    lint -- Pass --> builds
+    changes -- No --> skip["Skip image builds"]
+```
 
 ## Publish dev images
 
@@ -36,10 +48,29 @@ Changes to image inputs on `main` build affected images on both native
 architectures. Manual dispatch is restricted to `main` and selects all images.
 Publishing uses the `ghcr-dev` environment and package-write permission.
 
-Validated images receive `dev-<12-character-commit>-amd64` and
-`dev-<12-character-commit>-arm64` tags. The final job creates the multi-platform
+Each native build is pushed as an OCI candidate under a run-specific
+`candidate-dev-<run-id>-<attempt>-<arch>` tag, then pulled and validated by
+digest. Candidates can be visible before validation and are not consumer tags.
+After both validations succeed, the final job creates
+`dev-<12-character-commit>-amd64` and `dev-<12-character-commit>-arm64` tags
+from the recorded digests and creates the multi-platform
 `dev-<12-character-commit>` tag and moves `dev`. Development OCI version labels
 use `dev-<12-character-commit>`. This workflow never moves `latest`.
+
+```mermaid
+flowchart TD
+    trigger["Main push or manual dispatch on main"] --> select["Select images"]
+    select --> changes{"Any images selected?"}
+    changes -- No --> skip["Skip publishing"]
+    changes -- Yes --> build["Build and push OCI candidates for both architectures"]
+    build --> validate["Pull by digest and validate each candidate"]
+    validate -- Failure --> stop["Do not publish dev tags"]
+    validate -- Pass --> records["Record validated digests"]
+    records --> gate{"All platform jobs passed?"}
+    gate -- No --> stop
+    gate -- Yes --> publish["Publish architecture tags and multi-platform dev tags"]
+    publish --> verify["Verify index digests and documentation"]
+```
 
 ## Publish images
 
@@ -63,10 +94,11 @@ first**. GitHub Release publication no longer triggers builds.
 1. **Prepare:** validate the stable `vMAJOR.MINOR.PATCH` format and require the
    tagged commit to be on the default branch. Generate the complete matrix of
    registered images on both architectures. No changed-path filtering applies to releases.
-2. **Stage:** native platform jobs rebuild without BuildKit layer caching and run
-   their image validators. After each passes, push its exact local image to
-   `candidate-<run-id>-<attempt>-<arch>` in GHCR. Package writes at this stage
-   happen before approval; no stable tags are created.
+2. **Stage and validate:** native platform jobs rebuild without BuildKit layer
+   caching and push OCI images to `candidate-<run-id>-<attempt>-<arch>` in
+   GHCR. Each job pulls its candidate by digest and runs its image validator.
+   Candidates may be visible before validation and before approval; no stable
+   tags are created at this stage.
 3. **Record:** each staging job uploads a small JSON artifact with its image,
    architecture, version, source commit and registry digest, retained for 30 days.
 4. **Approve:** after all staging jobs pass, approve the single
@@ -83,6 +115,25 @@ first**. GitHub Release publication no longer triggers builds.
 Every image uses the same version and source commit. Toolchain pins remain
 image-specific. Pinned dependencies improve repeatability, but OS updates can
 change rebuilds; pull by digest for an identical artifact.
+
+```mermaid
+flowchart TD
+    trigger["Release tag push or manual dispatch"] --> prepare["Check tag and default-branch ancestry"]
+    prepare --> build["Build and push OCI candidates for all images and architectures"]
+    build --> validate["Pull by digest and validate each candidate"]
+    validate -- Failure --> stop["Do not publish release tags"]
+    validate -- Pass --> records["Record validated digests"]
+    records --> gate{"All platform jobs passed?"}
+    gate -- No --> stop
+    gate -- Yes --> approval["ghcr-release protection checks and approval if configured"]
+    approval --> preflight["Check all release tags for conflicts"]
+    preflight --> publish["Publish and verify versioned indexes"]
+    publish --> latest{"Promote latest?"}
+    latest -- "Yes, on manual dispatch" --> promote["Promote verified indexes"]
+    latest -- No --> summary["Retain release summary"]
+    promote --> summary
+    summary --> release["Create GitHub Release"]
+```
 
 ### Recovery, promotion and protection
 
@@ -117,10 +168,14 @@ before the first unified release.
 The composite action accepts an image name and native architecture; `no-cache`
 requests a clean build and optional `release-tag` selects the shared OCI version.
 It checks the runner architecture, derives metadata, builds from the repository
-root, and runs the validator with the repository mounted read-only.
+root, and runs the validator with the repository mounted read-only. With a
+`candidate-tag`, it pushes an OCI candidate, pulls it by digest, and records
+the digest and annotations only after validation succeeds. Publication jobs must
+authenticate to GHCR first.
 
-The action produces `<image>:validation` and exposes its version and lowercase
-GHCR image name. It does not publish. Build-only credentials use BuildKit secrets.
+Without a candidate tag, the action loads the image locally and does not publish.
+Both modes produce `<image>:validation` and expose its version and lowercase GHCR
+image name. Build-only credentials use BuildKit secrets.
 Source revision and timestamp labels remain after tool installation layers.
 
 ## Per-image documentation in GHCR
