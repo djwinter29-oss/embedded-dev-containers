@@ -91,6 +91,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install image publishing tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
       - name: Stage the exact image that passed validation
         env:
           IMAGE: ${{ steps.build.outputs.image }}
@@ -101,8 +105,7 @@ jobs:
         run: |
           set -euo pipefail
           candidate="$IMAGE:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCHITECTURE"
-          docker tag "$IMAGE_NAME:validation" "$candidate"
-          docker push "$candidate"
+          bash scripts/push-oci-image.sh "$IMAGE_NAME:validation" "$candidate"
           digest=$(docker buildx imagetools inspect "$candidate" --format '{{json .Manifest}}' | jq -er '.digest')
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::Registry did not return a valid staging digest."

@@ -30,6 +30,7 @@ SHARED_PATHS = (
     ".github/workflows/publish.yml",
     ".github/workflows/publish-dev.yml",
     "scripts/ci-images.py",
+    "scripts/push-oci-image.sh",
     "scripts/validate-python.sh",
     "tests/python-smoke/",
 )

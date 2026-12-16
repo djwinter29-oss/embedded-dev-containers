@@ -41,9 +41,9 @@ class ImageSelectionTests(unittest.TestCase):
                 )
 
     def test_shared_changes_rebuild_all_images(self):
-        self.assertEqual(
-            ci.affected_images([".github/actions/build-image/action.yml"]), list(ci.IMAGES)
-        )
+        for path in (".github/actions/build-image/action.yml", "scripts/push-oci-image.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(ci.affected_images([path]), list(ci.IMAGES))
 
     def test_documentation_does_not_trigger_image_builds(self):
         self.assertEqual(ci.affected_images([
@@ -261,6 +261,41 @@ class PublicationTests(unittest.TestCase):
                 else:
                     with self.assertRaises(HTTPError):
                         ci.registry_manifest("ghcr.io/owner/image", "1.2.3")
+
+
+class OciPushTests(unittest.TestCase):
+    def test_pushes_validated_local_image_as_oci_and_propagates_errors(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            skopeo = directory / "skopeo"
+            args_file = directory / "args.json"
+            skopeo.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, os, sys\n"
+                "with open(os.environ['ARGS_FILE'], 'w') as output:\n"
+                "    json.dump(sys.argv[1:], output)\n"
+                "sys.exit(int(os.environ['SKOPEO_EXIT']))\n"
+            )
+            skopeo.chmod(0o755)
+            env = {
+                **os.environ,
+                "PATH": f"{temporary}:{os.environ['PATH']}",
+                "DOCKER_CONFIG": f"{temporary}/docker",
+                "ARGS_FILE": str(args_file),
+                "SKOPEO_EXIT": "0",
+            }
+            command = [
+                "bash", str(ci.ROOT / "scripts/push-oci-image.sh"),
+                "example:validation", "ghcr.io/owner/example:candidate",
+            ]
+            subprocess.run(command, env=env, check=True)
+            self.assertEqual(json.loads(args_file.read_text()), [
+                "copy", "--format", "oci", "--dest-authfile",
+                f"{temporary}/docker/config.json",
+                "docker-daemon:example:validation", "docker://ghcr.io/owner/example:candidate",
+            ])
+            env["SKOPEO_EXIT"] = "1"
+            self.assertNotEqual(subprocess.run(command, env=env).returncode, 0)
 
 
 if __name__ == "__main__":

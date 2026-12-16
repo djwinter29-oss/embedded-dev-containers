@@ -40,6 +40,8 @@ Validated images receive `dev-<12-character-commit>-amd64` and
 `dev-<12-character-commit>-arm64` tags. The final job creates the multi-platform
 `dev-<12-character-commit>` tag and moves `dev`. Development OCI version labels
 use `dev-<12-character-commit>`. This workflow never moves `latest`.
+The validated local images are copied to GHCR using OCI manifests so the
+multi-platform index can carry the documentation annotations.
 
 ## Publish images
 
@@ -66,7 +68,8 @@ first**. GitHub Release publication no longer triggers builds.
 2. **Stage:** native platform jobs rebuild without BuildKit layer caching and run
    their image validators. After each passes, push its exact local image to
    `candidate-<run-id>-<attempt>-<arch>` in GHCR. Package writes at this stage
-   happen before approval; no stable tags are created.
+   happen before approval; no stable tags are created. The copy uses an OCI
+   manifest to support annotations on the final index.
 3. **Record:** each staging job uploads a small JSON artifact with its image,
    architecture, version, source commit and registry digest, retained for 30 days.
 4. **Approve:** after all staging jobs pass, approve the single
