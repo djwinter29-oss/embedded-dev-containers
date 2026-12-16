@@ -36,12 +36,14 @@ Changes to image inputs on `main` build affected images on both native
 architectures. Manual dispatch is restricted to `main` and selects all images.
 Publishing uses the `ghcr-dev` environment and package-write permission.
 
-Validated images receive `dev-<12-character-commit>-amd64` and
-`dev-<12-character-commit>-arm64` tags. The final job creates the multi-platform
+Each native build is pushed as an OCI candidate under a run-specific
+`candidate-dev-<run-id>-<attempt>-<arch>` tag, then pulled and validated by
+digest. Candidates can be visible before validation and are not consumer tags.
+After both validations succeed, the final job creates
+`dev-<12-character-commit>-amd64` and `dev-<12-character-commit>-arm64` tags
+from the recorded digests and creates the multi-platform
 `dev-<12-character-commit>` tag and moves `dev`. Development OCI version labels
 use `dev-<12-character-commit>`. This workflow never moves `latest`.
-The validated local images are copied to GHCR using OCI manifests so the
-multi-platform index can carry the documentation annotations.
 
 ## Publish images
 
@@ -65,11 +67,11 @@ first**. GitHub Release publication no longer triggers builds.
 1. **Prepare:** validate the stable `vMAJOR.MINOR.PATCH` format and require the
    tagged commit to be on the default branch. Generate the complete matrix of
    registered images on both architectures. No changed-path filtering applies to releases.
-2. **Stage:** native platform jobs rebuild without BuildKit layer caching and run
-   their image validators. After each passes, push its exact local image to
-   `candidate-<run-id>-<attempt>-<arch>` in GHCR. Package writes at this stage
-   happen before approval; no stable tags are created. The copy uses an OCI
-   manifest to support annotations on the final index.
+2. **Stage and validate:** native platform jobs rebuild without BuildKit layer
+   caching and push OCI images to `candidate-<run-id>-<attempt>-<arch>` in
+   GHCR. Each job pulls its candidate by digest and runs its image validator.
+   Candidates may be visible before validation and before approval; no stable
+   tags are created at this stage.
 3. **Record:** each staging job uploads a small JSON artifact with its image,
    architecture, version, source commit and registry digest, retained for 30 days.
 4. **Approve:** after all staging jobs pass, approve the single
@@ -120,10 +122,14 @@ before the first unified release.
 The composite action accepts an image name and native architecture; `no-cache`
 requests a clean build and optional `release-tag` selects the shared OCI version.
 It checks the runner architecture, derives metadata, builds from the repository
-root, and runs the validator with the repository mounted read-only.
+root, and runs the validator with the repository mounted read-only. With a
+`candidate-tag`, it pushes an OCI candidate, pulls it by digest, and records
+the digest and annotations only after validation succeeds. Publication jobs must
+authenticate to GHCR first.
 
-The action produces `<image>:validation` and exposes its version and lowercase
-GHCR image name. It does not publish. Build-only credentials use BuildKit secrets.
+Without a candidate tag, the action loads the image locally and does not publish.
+Both modes produce `<image>:validation` and expose its version and lowercase GHCR
+image name. Build-only credentials use BuildKit secrets.
 Source revision and timestamp labels remain after tool installation layers.
 
 ## Per-image documentation in GHCR

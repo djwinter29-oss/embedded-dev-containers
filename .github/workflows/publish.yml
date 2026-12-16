@@ -78,46 +78,19 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.ref }}
           persist-credentials: false
-      - uses: ./.github/actions/build-image
-        id: build
-        with:
-          image-name: ${{ matrix.image }}
-          architecture: ${{ matrix.architecture }}
-          no-cache: "true"
-          release-tag: ${{ needs.prepare.outputs.tag }}
       - name: Authenticate to GHCR for staging
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Install image publishing tool
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo
-      - name: Stage the exact image that passed validation
-        env:
-          IMAGE: ${{ steps.build.outputs.image }}
-          IMAGE_NAME: ${{ matrix.image }}
-          ARCHITECTURE: ${{ matrix.architecture }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          REVISION: ${{ needs.prepare.outputs.ref }}
-        run: |
-          set -euo pipefail
-          candidate="$IMAGE:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCHITECTURE"
-          bash scripts/push-oci-image.sh "$IMAGE_NAME:validation" "$candidate"
-          digest=$(docker buildx imagetools inspect "$candidate" --format '{{json .Manifest}}' | jq -er '.digest')
-          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Registry did not return a valid staging digest."
-            exit 1
-          fi
-          docker image inspect "$IMAGE_NAME:validation" --format '{{json .Config.Labels}}' |
-            python3 scripts/ci-images.py annotations "$IMAGE_NAME" "$REVISION" > annotations.json
-          jq -n --arg image "$IMAGE" --arg architecture "$ARCHITECTURE" \
-            --arg version "$VERSION" --arg revision "$REVISION" --arg digest "$digest" \
-            --slurpfile annotations annotations.json \
-            '{image: $image, architecture: $architecture, version: $version, revision: $revision, digest: $digest, annotations: $annotations[0]}' \
-            > "$IMAGE_NAME-$ARCHITECTURE.json"
+      - uses: ./.github/actions/build-image
+        with:
+          image-name: ${{ matrix.image }}
+          architecture: ${{ matrix.architecture }}
+          no-cache: "true"
+          release-tag: ${{ needs.prepare.outputs.tag }}
+          candidate-tag: candidate-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.architecture }}
       - name: Record validated platform digest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

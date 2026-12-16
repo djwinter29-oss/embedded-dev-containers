@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest import mock
 from urllib.error import HTTPError
@@ -41,9 +42,9 @@ class ImageSelectionTests(unittest.TestCase):
                 )
 
     def test_shared_changes_rebuild_all_images(self):
-        for path in (".github/actions/build-image/action.yml", "scripts/push-oci-image.sh"):
-            with self.subTest(path=path):
-                self.assertEqual(ci.affected_images([path]), list(ci.IMAGES))
+        self.assertEqual(
+            ci.affected_images([".github/actions/build-image/action.yml"]), list(ci.IMAGES)
+        )
 
     def test_documentation_does_not_trigger_image_builds(self):
         self.assertEqual(ci.affected_images([
@@ -262,40 +263,117 @@ class PublicationTests(unittest.TestCase):
                     with self.assertRaises(HTTPError):
                         ci.registry_manifest("ghcr.io/owner/image", "1.2.3")
 
-
-class OciPushTests(unittest.TestCase):
-    def test_pushes_validated_local_image_as_oci_and_propagates_errors(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            skopeo = directory / "skopeo"
-            args_file = directory / "args.json"
-            skopeo.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, os, sys\n"
-                "with open(os.environ['ARGS_FILE'], 'w') as output:\n"
-                "    json.dump(sys.argv[1:], output)\n"
-                "sys.exit(int(os.environ['SKOPEO_EXIT']))\n"
-            )
-            skopeo.chmod(0o755)
-            env = {
-                **os.environ,
-                "PATH": f"{temporary}:{os.environ['PATH']}",
-                "DOCKER_CONFIG": f"{temporary}/docker",
-                "ARGS_FILE": str(args_file),
-                "SKOPEO_EXIT": "0",
-            }
-            command = [
-                "bash", str(ci.ROOT / "scripts/push-oci-image.sh"),
-                "example:validation", "ghcr.io/owner/example:candidate",
-            ]
-            subprocess.run(command, env=env, check=True)
-            self.assertEqual(json.loads(args_file.read_text()), [
-                "copy", "--format", "oci", "--dest-authfile",
-                f"{temporary}/docker/config.json",
-                "docker-daemon:example:validation", "docker://ghcr.io/owner/example:candidate",
+    def test_dev_publishes_only_recorded_validated_digests(self):
+        name = "pico-dev"
+        version = f"dev-{self.revision[:12]}"
+        for arch in ("amd64", "arm64"):
+            path = self.directory / f"{name}-{arch}.json"
+            record = json.loads(path.read_text())
+            record["version"] = version
+            path.write_text(json.dumps(record))
+        digest = "sha256:" + "3" * 64
+        with mock.patch.object(ci, "registry_manifest", return_value=(
+            digest, self.index_for(name)
+        )), mock.patch.object(ci.subprocess, "run") as docker, redirect_stdout(io.StringIO()):
+            ci.publish_dev(name, self.revision, self.directory)
+        image = f"ghcr.io/owner/{name}"
+        self.assertEqual(docker.call_count, 3)
+        for call, (platform, value) in zip(docker.call_args_list[:2], self.platforms.items()):
+            self.assertEqual(call.args[0], [
+                "docker", "buildx", "imagetools", "create", "--prefer-index=false",
+                "--tag", f"{image}:{version}-{platform.split('/')[1]}", f"{image}@{value}",
             ])
-            env["SKOPEO_EXIT"] = "1"
-            self.assertNotEqual(subprocess.run(command, env=env).returncode, 0)
+        expected = ["docker", "buildx", "imagetools", "create",
+                    "--tag", f"{image}:{version}", "--tag", f"{image}:dev"]
+        for key, value in self.annotations_for(name).items():
+            expected.extend(["--annotation", f"index:{key}={value}"])
+        expected.extend(f"{image}@{value}" for value in self.platforms.values())
+        self.assertEqual(docker.call_args.args[0], expected)
+
+    def test_dev_missing_or_mismatched_records_prevent_all_publication(self):
+        name = "pico-dev"
+        for path in (self.directory / f"{name}-amd64.json", self.directory / f"{name}-arm64.json"):
+            with self.subTest(path=path.name), mock.patch.object(ci.subprocess, "run") as docker:
+                with self.assertRaises(ValueError):
+                    ci.publish_dev(name, self.revision, self.directory)
+                docker.assert_not_called()
+                record = json.loads(path.read_text())
+                record["version"] = f"dev-{self.revision[:12]}"
+                path.write_text(json.dumps(record))
+        (self.directory / f"{name}-arm64.json").unlink()
+        with mock.patch.object(ci.subprocess, "run") as docker:
+            with self.assertRaises(FileNotFoundError):
+                ci.publish_dev(name, self.revision, self.directory)
+            docker.assert_not_called()
+
+
+class CandidatePullTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        directory = Path(temporary.name)
+        self.log = directory / "docker.log"
+        docker = directory / "docker"
+        docker.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import json, os, sys
+            args = sys.argv[1:]
+            with open(os.environ["DOCKER_LOG"], "a") as log:
+                log.write(json.dumps(args) + "\\n")
+            if args[:3] == ["buildx", "imagetools", "inspect"]:
+                print(json.dumps({"mediaType": os.environ["MEDIA_TYPE"]}))
+            elif args[:2] == ["image", "inspect"]:
+                print(os.environ["PLATFORM"])
+            elif args[0] == "pull" and os.environ.get("FAIL_PULL"):
+                sys.exit(1)
+            """))
+        docker.chmod(0o755)
+        jq = directory / "jq"
+        jq.write_text(textwrap.dedent("""\
+            #!/usr/bin/env python3
+            import json, sys
+            data = json.load(sys.stdin)
+            sys.exit(data["mediaType"] != "application/vnd.oci.image.manifest.v1+json")
+            """))
+        jq.chmod(0o755)
+        self.env = {
+            **os.environ, "PATH": f"{directory}:{os.environ['PATH']}",
+            "DOCKER_LOG": str(self.log), "IMAGE": "ghcr.io/owner/example",
+            "IMAGE_NAME": "example", "ARCHITECTURE": "arm64", "DIGEST": "sha256:" + "1" * 64,
+            "MEDIA_TYPE": "application/vnd.oci.image.manifest.v1+json", "PLATFORM": "linux/arm64",
+        }
+        action = (ci.ROOT / ".github/actions/build-image/action.yml").read_text()
+        step = action.split("    - name: Pull candidate by digest\n", 1)[1]
+        self.script = textwrap.dedent(step.split("      run: |\n", 1)[1].split("    - name:", 1)[0])
+
+    def run_pull(self):
+        return subprocess.run(["bash", "-c", self.script], env=self.env, capture_output=True, text=True)
+
+    def test_pulls_and_tags_the_exact_digest(self):
+        for arch in ("amd64", "arm64"):
+            with self.subTest(architecture=arch):
+                self.log.write_text("")
+                self.env.update({"ARCHITECTURE": arch, "PLATFORM": f"linux/{arch}"})
+                result = self.run_pull()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+                reference = f"{self.env['IMAGE']}@{self.env['DIGEST']}"
+                self.assertEqual(calls[0], ["buildx", "imagetools", "inspect", reference, "--raw"])
+                self.assertEqual(calls[1], ["pull", "--platform", f"linux/{arch}", reference])
+                self.assertEqual(calls[2], ["tag", reference, "example:validation"])
+
+    def test_rejects_invalid_candidate_before_validation(self):
+        for changes in (
+            {"DIGEST": "invalid"},
+            {"MEDIA_TYPE": "application/vnd.docker.distribution.manifest.v2+json"},
+            {"FAIL_PULL": "1"},
+            {"PLATFORM": "linux/amd64"},
+        ):
+            with self.subTest(changes=changes):
+                original = self.env.copy()
+                self.env.update(changes)
+                self.assertNotEqual(self.run_pull().returncode, 0)
+                self.env = original
 
 
 if __name__ == "__main__":
